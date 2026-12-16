@@ -112,12 +112,13 @@ const infoOf = (pet) => ({ Type: pet.Type, Age: pet.Age, Gender: pet.Gender, bre
 
 // ---- photos ----
 const photos = [];  // { id, status, keep, thumb, bitmap, grey, emb, score, check, err, job }
-let queue = Promise.resolve(), lastStatus = "";
+let queue = Promise.resolve(), lastStatus = "", modelReady = false;
 function setModelStatus(html) { if (html !== lastStatus) { $("#model-status").innerHTML = html; lastStatus = html; } }
 function ensureModel() {
-  loadPhotoModel((frac, bytes, cached) => setModelStatus(cached ? "Loading the photo model saved on this device..."
-    : `Downloading the photo model once (${(bytes / 1e6).toFixed(0)} of ~23 MB). Next time it opens instantly.<div class="progress"><i style="width:${Math.round(frac * 100)}%"></i></div>`))
-    .then(() => setModelStatus(`Photo model ready. It runs on this device (${photoThreads()} thread${photoThreads() > 1 ? "s" : ""}); your photos are not uploaded.`))
+  loadPhotoModel((frac, mb, totalMb, cached) => setModelStatus(cached ? "Loading the photo model saved on this device..."
+    : `Downloading the photo model once (${mb.toFixed(0)} of ${totalMb.toFixed(0)} MB). Next time it opens instantly.<div class="progress"><i style="width:${Math.round(frac * 100)}%"></i></div>`))
+    .then(() => { modelReady = true; renderPhotos();
+      setModelStatus(`Photo model ready. It runs on this device (${photoThreads()} thread${photoThreads() > 1 ? "s" : ""}); your photos are not uploaded.`); })
     .catch((e) => {
       setModelStatus(`<span class="warn">Could not load the photo model (${esc(e.message)}). You can still check the listing without photos.</span> <button class="btn small" id="retry-model" type="button">Try again</button>`);
       $("#retry-model").onclick = ensureModel;
@@ -178,7 +179,7 @@ function renderPhotos() {
   $("#photo-grid").innerHTML = photos.map((p) => {
     const img = p.thumb ? `<img src="${p.thumb}" alt="">` : '<div style="aspect-ratio:1;background:var(--soft)"></div>';
     let info = "";
-    if (p.status === "reading" || p.status === "checking") info = `<span class="muted">${p.status === "reading" ? "Opening..." : "Checking..."}</span>`;
+    if (p.status === "reading" || p.status === "checking") info = `<span class="muted">${!modelReady ? "Waiting for the photo model (see above)..." : p.status === "reading" ? "Opening..." : "Checking..."}</span>`;
     else if (p.status === "error") info = `<span class="warn">⚠ ${esc(p.err)}</span><br><button class="btn small" data-act="remove" type="button">Remove</button>`;
     else if (p.status === "ask" && !p.keep) info = `<span class="warn">⚠ ${p.check.blank ? "This photo looks blank or too dark." : "We could not see a cat or dog."}</span>
       <div class="row"><button class="btn small" data-act="keep" type="button">Keep anyway</button><button class="btn small" data-act="remove" type="button">Remove</button></div>`;

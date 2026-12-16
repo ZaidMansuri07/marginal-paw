@@ -28,7 +28,9 @@ function db() {
   if (!dbP) dbP = new Promise((ok, bad) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => r.result.createObjectStore(OS);
-    r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
+    // let go if another tab deletes or upgrades the database (else that tab waits forever); reopen on next use
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); dbP = null; }; ok(d); };
+    r.onerror = () => bad(r.error);
   });
   return dbP;
 }
