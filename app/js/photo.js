@@ -66,7 +66,7 @@ async function downloadSource(urls, signal, onBytes) {
 // this site starts too, in parallel; the first copy that passes the hash check wins and the other is stopped.
 // Same if a source fails outright. Returns an ArrayBuffer that passed the hash check.
 const HEDGE_FIRST_MS = 4000, HEDGE_EVERY_MS = 2000, HEDGE_SECS = 20;
-async function getAsset(a, onBytes) {
+async function getAsset(a, onBytes, stop) {
   let cache = null;
   try {
     cache = await caches.open(CACHE);
@@ -79,6 +79,9 @@ async function getAsset(a, onBytes) {
   return new Promise((resolve, reject) => {
     let done = false, hedge = null;
     const t0 = performance.now();
+    // the other big file failed: stop this one too (no point using the connection for half a model)
+    const quit = () => { if (done) return; done = true; clearTimeout(hedge); ctls.forEach((c) => c && c.abort()); reject(new Error("cancelled")); };
+    if (stop) { if (stop.aborted) { quit(); return; } stop.addEventListener("abort", quit, { once: true }); }
     const start = (k) => {
       if (done || k >= sources.length || ctls[k]) return;
       const ctl = new AbortController(); ctls[k] = ctl;
@@ -127,10 +130,12 @@ export function loadPhotoModel(onProgress) {
     sessionPromise = (async () => {
       const engine = import(ORT_DIR + "ort.wasm.min.mjs");  // small; loads while the big files download
       const total = ASSETS.model.bytes + ASSETS.wasm.bytes, done = { model: 0, wasm: 0 }, cached = { model: false, wasm: false };
-      const tick = (k) => (n, c) => { done[k] = n; cached[k] = c;
+      const stop = new AbortController();
+      const tick = (k) => (n, c) => { if (stop.signal.aborted) return; done[k] = n; cached[k] = c;
         const sum = done.model + done.wasm; onProgress?.(Math.min(1, sum / total), sum / 1e6, total / 1e6, cached.model && cached.wasm); };
       onProgress?.(0, 0, total / 1e6, false);
-      const [model, wasm, mod] = await Promise.all([getAsset(ASSETS.model, tick("model")), getAsset(ASSETS.wasm, tick("wasm")), engine]);
+      const [model, wasm, mod] = await Promise.all([getAsset(ASSETS.model, tick("model"), stop.signal),
+        getAsset(ASSETS.wasm, tick("wasm"), stop.signal), engine]).catch((e) => { stop.abort(); throw e; });
       ortMod = mod;
       ortMod.env.wasm.wasmPaths = ORT_DIR;
       ortMod.env.wasm.numThreads = pickThreads();

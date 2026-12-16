@@ -112,15 +112,19 @@ const infoOf = (pet) => ({ Type: pet.Type, Age: pet.Age, Gender: pet.Gender, bre
 
 // ---- photos ----
 const photos = [];  // { id, status, keep, thumb, bitmap, grey, emb, score, check, err, job }
-let queue = Promise.resolve(), lastStatus = "", modelReady = false;
+let queue = Promise.resolve(), lastStatus = "", modelReady = false, modelLoading = false, openModelGate;
+const modelGate = new Promise((r) => (openModelGate = r));  // photos wait here; a failed download never re-runs per photo
 function setModelStatus(html) { if (html !== lastStatus) { $("#model-status").innerHTML = html; lastStatus = html; } }
 function ensureModel() {
+  if (modelReady || modelLoading) return;
+  modelLoading = true;
   loadPhotoModel((frac, mb, totalMb, cached) => setModelStatus(cached ? "Loading the photo model saved on this device..."
     : `Downloading the photo model once (${mb.toFixed(0)} of ${totalMb.toFixed(0)} MB). Next time it opens instantly.<div class="progress"><i style="width:${Math.round(frac * 100)}%"></i></div>`))
-    .then(() => { modelReady = true; renderPhotos();
+    .then(() => { modelReady = true; modelLoading = false; openModelGate(); renderPhotos();
       setModelStatus(`Photo model ready. It runs on this device (${photoThreads()} thread${photoThreads() > 1 ? "s" : ""}); your photos are not uploaded.`); })
     .catch((e) => {
-      setModelStatus(`<span class="warn">Could not load the photo model (${esc(e.message)}). You can still check the listing without photos.</span> <button class="btn small" id="retry-model" type="button">Try again</button>`);
+      modelLoading = false;
+      setModelStatus(`<span class="warn">Could not load the photo model (${esc(e.message)}). The internet may be slow right now. Your photos will wait here; press Try again. You can still check the listing without photos.</span> <button class="btn small" id="retry-model" type="button">Try again</button>`);
       $("#retry-model").onclick = ensureModel;
     });
 }
@@ -129,6 +133,7 @@ async function processPhoto(p, file) {
     const prep = await preparePhoto(file);
     Object.assign(p, { thumb: prep.thumb, bitmap: prep.bitmap, grey: prep.greySpread, status: "checking" });
     renderPhotos();
+    await modelGate;
     const emb = await embedPhoto(prep.x), sc = await scorerP;
     p.emb = emb; p.score = sc.photoScore(emb); p.check = sc.petCheck(emb, p.grey);
     if (p.check.looksLikePet) p.status = "done"; else { p.status = "ask"; p.keep = false; }
@@ -218,7 +223,8 @@ $("#pet-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const btn = $("#check-btn"); btn.disabled = true; $("#form-note").textContent = "Checking...";
   try {
-    await Promise.allSettled(photos.map((p) => p.job));
+    if (modelReady) await Promise.allSettled(photos.map((p) => p.job));  // quick once the model is in
+    else if (photos.some((p) => p.status === "reading" || p.status === "checking")) toast("Photos still waiting for the photo model are left out of this check.", 5000);
     const [sc, cal] = await Promise.all([scorerP, calP]);
     const pet = readForm(), kept = keptPhotos();
     pet.PhotoAmt = kept.length;
