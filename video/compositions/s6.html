@@ -1,0 +1,65 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--soft); overflow: hidden; }
+    /* the app's real 9:16 story card (app/js/cards.js), drawn at 540 x 960 */
+    #s6-card { position: absolute; left: 380px; top: 60px; width: 540px; height: 960px; background: var(--soft);
+      border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(29,43,54,.18); }
+    #s6-photo { position: absolute; left: 0; top: 0; width: 540px; height: 560px; object-fit: cover; }
+    #s6-fade { position: absolute; left: 0; top: 440px; width: 540px; height: 120px;
+      background: linear-gradient(180deg, rgba(255,246,236,0), #fff6ec); }
+    #s6-name { position: absolute; left: 40px; top: 560px; font-weight: 900; font-size: 64px; line-height: 1; }
+    .s6-facts { position: absolute; left: 40px; top: 640px; width: 460px; font-size: 22px; color: var(--muted); }
+    .s6-cta { position: absolute; left: 40px; top: 720px; font-weight: 900; font-size: 40px; color: var(--accent); }
+    .s6-items { position: absolute; left: 40px; top: 780px; width: 290px; font-size: 21px; line-height: 1.35; }
+    #s6-qr { position: absolute; right: 40px; top: 720px; width: 150px; height: 150px; border-radius: 8px; }
+    .s6-scan { position: absolute; right: 40px; top: 874px; width: 150px; text-align: center; font-size: 16px; font-weight: 700; }
+    #s6-foot { position: absolute; left: 40px; top: 900px; font-size: 18px; color: var(--muted); }
+    #s6-band { position: absolute; left: 0; bottom: 0; width: 540px; height: 10px; background: var(--accent); }
+    #s6-text { position: absolute; left: 1040px; top: 250px; width: 800px; height: 640px; }
+    .s6-say { position: absolute; left: 0; top: 0; width: 800px; }
+    .s6-note { position: absolute; left: 0; top: 330px; width: 780px; }
+  </style>
+  <div id="root" data-composition-id="s6" data-width="1920" data-height="1080">
+    <div id="s6-card">
+      <img id="s6-photo" src="assets/pet.svg" alt="" />
+      <div id="s6-fade"></div>
+      <div id="s6-name">Milo</div>
+      <div id="s6-facts-en" class="s6-facts">Male · 2 years · Mixed breed · Vaccinated</div>
+      <div id="s6-facts-ms" class="s6-facts">Jantan · 2 tahun · Kacukan · Sudah divaksin</div>
+      <div id="s6-cta-en" class="s6-cta">Sponsor Milo</div>
+      <div id="s6-cta-ms" class="s6-cta">Taja Milo</div>
+      <div id="s6-items-en" class="s6-items">RM 10 = 2 days of food &amp; care<br />RM 30 = 6 days of food &amp; care</div>
+      <div id="s6-items-ms" class="s6-items">RM 10 = 2 hari makanan &amp; penjagaan<br />RM 30 = 6 hari makanan &amp; penjagaan</div>
+      <img id="s6-qr" src="assets/qr-example.svg" alt="Example QR (not working)" />
+      <div id="s6-scan-en" class="s6-scan">Scan to give</div>
+      <div id="s6-scan-ms" class="s6-scan">Imbas untuk menderma</div>
+      <div id="s6-foot">Example Shelter · @exampleshelter</div>
+      <div id="s6-band"></div>
+    </div>
+    <div id="s6-text">
+      <div id="s6-a" class="s6-say say">One tap makes a <b>sponsor post</b></div>
+      <div id="s6-an" class="s6-note note" data-hold>Instagram story and feed sizes. The shelter's own DuitNow QR is printed on it. (Example QR, cost RM 5 a day.)</div>
+      <div id="s6-b" class="s6-say say">In English and <b>Bahasa Malaysia</b></div>
+      <div id="s6-bn" class="s6-note note" data-hold>With a caption written for it, ready to paste.</div>
+      <div id="s6-c" class="s6-say say">Gifts go <b>straight to the shelter</b></div>
+      <div id="s6-cn" class="s6-note note" data-hold>The app never touches money. Every caption tells donors to check the shelter's name before paying.</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const wipeIn = (sel, t) => tl.fromTo(sel, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.out" }, t);
+    const out = (sel, t) => tl.fromTo(sel, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, t);
+    const inn = (sel, t) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, t);
+    gsap.set(["#s6-an", "#s6-b", "#s6-bn", "#s6-c", "#s6-cn"], { clipPath: "inset(0 100% 0 0)" });
+    gsap.set(["#s6-facts-ms", "#s6-cta-ms", "#s6-items-ms", "#s6-scan-ms"], { opacity: 0 });
+    // hero move: the card is printed onto the frame (rises from the button press), then holds still
+    tl.fromTo("#s6-card", { y: 140, scale: 0.86, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.6, ease: "power3.out" }, 0);
+    wipeIn("#s6-a", 0.5); wipeIn("#s6-an", 1.8); out("#s6-a", 7.6); out("#s6-an", 7.6);
+    // language flip at 8.4 s
+    wipeIn("#s6-b", 8.0); wipeIn("#s6-bn", 9.2); out("#s6-b", 13.6); out("#s6-bn", 13.6);
+    ["facts", "cta", "items", "scan"].forEach((k) => { out(`#s6-${k}-en`, 8.4); inn(`#s6-${k}-ms`, 8.6); });
+    wipeIn("#s6-c", 14.0); wipeIn("#s6-cn", 15.2);
+    tl.fromTo("#s6-qr", { scale: 1 }, { scale: 1.12, duration: 0.3, ease: "back.out(1.6)" }, 14.2);
+    window.__timelines["s6"] = tl;
+  </script>
+</template>

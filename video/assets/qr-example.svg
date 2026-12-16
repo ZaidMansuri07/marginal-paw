@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="290" height="290" shape-rendering="crispEdges">
+  <!-- NOT a working QR code: a drawn example only. A real shelter's own DuitNow QR goes here. -->
+  <rect width="29" height="29" fill="#fff"/>
+  <g fill="#1d2b36">
+    <path d="M1 1h7v7h-7zM2 2v5h5v-5zM3 3h3v3h-3z" fill-rule="evenodd"/>
+    <path d="M21 1h7v7h-7zM22 2v5h5v-5zM23 3h3v3h-3z" fill-rule="evenodd"/>
+    <path d="M1 21h7v7h-7zM2 22v5h5v-5zM3 23h3v3h-3z" fill-rule="evenodd"/>
+    <path d="M10 1h1v2h-1zM12 2h2v1h-2zM15 1h1v3h-1zM17 3h2v1h-2zM10 5h3v1h-3zM14 6h1v2h-1zM17 6h2v2h-2zM11 8h2v1h-2z"/>
+    <path d="M1 10h2v1h-2zM4 10h1v3h-1zM6 11h3v1h-3zM10 10h1v1h-1zM12 10h3v2h-3zM16 11h1v1h-1zM18 10h2v1h-2zM21 10h1v2h-1zM23 11h3v1h-3zM27 10h1v3h-1z"/>
+    <path d="M2 13h1v2h-1zM6 14h2v1h-2zM9 13h2v2h-2zM13 14h1v1h-1zM15 13h3v1h-3zM19 14h2v2h-2zM23 13h1v1h-1zM25 14h1v2h-1z"/>
+    <path d="M1 17h3v1h-3zM5 16h1v2h-1zM8 17h2v1h-2zM11 16h1v3h-1zM13 17h2v1h-2zM17 16h1v2h-1zM20 17h3v1h-3zM24 16h2v1h-2zM27 17h1v1h-1z"/>
+    <path d="M10 20h2v1h-2zM13 21h1v2h-1zM15 20h2v1h-2zM18 21h3v1h-3zM22 20h1v3h-1zM24 21h3v1h-3zM10 23h1v2h-1zM12 24h3v1h-3zM16 23h1v1h-1zM19 24h2v2h-2zM24 24h1v1h-1zM26 23h2v2h-2z"/>
+    <path d="M10 26h2v2h-2zM14 27h3v1h-3zM18 26h1v1h-1zM21 27h2v1h-2zM25 26h1v2h-1zM27 27h1v1h-1z"/>
+  </g>
+</svg>

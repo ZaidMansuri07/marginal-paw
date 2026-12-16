@@ -33,3 +33,10 @@ node_modules/
 
 # --- Build output (python tools/build_dist.py) ---
 dist/
+
+# --- Video project: keep the source, not the tool's caches or renders ---
+video/.hyperframes/
+video/renders/
+video/node_modules/
+video/AGENTS.md
+video/CLAUDE.md

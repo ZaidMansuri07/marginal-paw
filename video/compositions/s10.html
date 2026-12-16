@@ -1,0 +1,36 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--paper); overflow: hidden; }
+    #s10-photo-wrap { position: absolute; left: 0; top: 0; width: 760px; height: 1080px; overflow: hidden; }
+    #s10-photo { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #s10-tag { position: absolute; left: 40px; bottom: 60px; background: var(--card); border-radius: 18px; padding: 16px 26px;
+      font-size: 34px; font-weight: 900; box-shadow: 0 24px 60px rgba(29,43,54,.18); }
+    #s10-line { position: absolute; left: 860px; top: 170px; width: 980px; }
+    #s10-ms { position: absolute; left: 864px; top: 400px; width: 960px; font-size: 44px; font-weight: 700; color: var(--muted); }
+    #s10-links { position: absolute; left: 864px; top: 620px; width: 960px; }
+    #s10-links div { font-size: 42px; font-weight: 700; margin-bottom: 18px; white-space: nowrap; }
+    #s10-links div span { color: var(--muted); font-weight: 400; font-size: 34px; display: block; }
+    #s10-foot { position: absolute; left: 864px; top: 960px; width: 960px; }
+  </style>
+  <div id="root" data-composition-id="s10" data-width="1920" data-height="1080">
+    <div id="s10-photo-wrap"><img id="s10-photo" src="assets/pet.svg" alt="" /></div>
+    <div id="s10-tag">Milo · sponsored</div>
+    <div id="s10-line" class="say">Help the ones who <b>wait longest</b></div>
+    <div id="s10-ms">Bantu mereka yang paling lama menunggu.</div>
+    <div id="s10-links">
+      <div><span>Try it on your phone</span>marginal-paw.pages.dev</div>
+      <div><span>Open source (Apache-2.0)</span>github.com/ZaidMansuri07/marginal-paw</div>
+    </div>
+    <div id="s10-foot" class="note" data-hold>Made for the PetFinder.my AI Fur Good hackathon. Not affiliated with PetFinder.my.</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const wipeIn = (sel, t) => tl.fromTo(sel, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.out" }, t);
+    tl.fromTo("#s10-photo-wrap", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.8, ease: "power3.inOut" }, 0);
+    tl.fromTo("#s10-tag", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: "back.out(1.6)" }, 1.0);
+    wipeIn("#s10-line", 0.6); wipeIn("#s10-ms", 2.0);
+    tl.fromTo("#s10-links div", { opacity: 0 }, { opacity: 1, duration: 0.3, stagger: 0.4 }, 3.4);
+    tl.fromTo("#s10-foot", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 4.6);
+    window.__timelines["s10"] = tl;
+  </script>
+</template>

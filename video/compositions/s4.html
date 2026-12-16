@@ -1,0 +1,59 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--paper); overflow: hidden; }
+    #s4-phone { left: 1300px; top: 50px; }
+    #s4-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    #s4-warn { margin-top: 8px; font-size: 28px; line-height: 1.2; color: var(--warn); font-weight: 700; }
+    #s4-check { margin-top: 10px; }
+    #s4-text { position: absolute; left: 110px; top: 250px; width: 1060px; height: 600px; }
+    .s4-say { position: absolute; left: 0; top: 0; width: 1060px; }
+    .s4-note { position: absolute; left: 0; top: 330px; width: 1000px; }
+  </style>
+  <div id="root" data-composition-id="s4" data-width="1920" data-height="1080">
+    <div id="s4-phone" class="phone">
+      <div class="screen">
+        <div class="ui-top"><span class="ui-brand">Marginal Paw</span></div>
+        <div class="ui-body">
+          <div class="ui-h1">Add a pet</div>
+          <div class="ui-card"><b>1. Photos</b>
+            <div id="s4-grid">
+              <div id="s4-p1" class="ph"><img src="assets/pet.svg" alt="" /><span id="s4-tag" class="tag">★ Best cover</span></div>
+              <div id="s4-p2" class="ph"><img src="assets/pet-2.svg" alt="" style="transform:scaleX(-1)" /></div>
+              <div id="s4-p3" class="ph"><img src="assets/pet-wrong.svg" alt="" /></div>
+            </div>
+            <div id="s4-warn">⚠ We could not see a cat or dog in photo 3.</div>
+          </div>
+          <div id="s4-check" class="ui-primary">Check this listing</div>
+        </div>
+      </div>
+    </div>
+    <div id="s4-text">
+      <div id="s4-a" class="s4-say say">Add photos. It picks the <b>best cover.</b></div>
+      <div id="s4-an" class="s4-note note" data-hold>The one people are most likely to like. Right about 2 times in 3.</div>
+      <div id="s4-b" class="s4-say say">It warns when a photo shows <b>no pet</b></div>
+      <div id="s4-bn" class="s4-note note" data-hold>Caught 41 of 42 test pictures with no cat or dog. It warns, never blocks.</div>
+      <div id="s4-c" class="s4-say say">Then one tap: <b>check this listing</b></div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const wipeIn = (sel, t) => tl.fromTo(sel, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.out" }, t);
+    const out = (sel, t) => tl.fromTo(sel, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, t);
+    gsap.set(["#s4-an", "#s4-b", "#s4-bn", "#s4-c"], { clipPath: "inset(0 100% 0 0)" });
+    // photos drop in, one hero move each
+    tl.fromTo(["#s4-p1", "#s4-p2", "#s4-p3"], { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: "back.out(1.6)", stagger: 0.5 }, 0.8);
+    tl.fromTo("#s4-tag", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.6)" }, 3.6);
+    tl.fromTo("#s4-p1", { outlineColor: "rgba(228,87,46,0)" }, { outlineColor: "rgba(228,87,46,1)", duration: 0.2 }, 3.6);
+    gsap.set("#s4-p1", { outline: "5px solid rgba(228,87,46,0)" });
+    wipeIn("#s4-a", 0.3); wipeIn("#s4-an", 4.0); out("#s4-a", 8.6); out("#s4-an", 8.6);
+    // wrong photo: greyed + warning
+    tl.fromTo("#s4-p3", { filter: "grayscale(0)", opacity: 1 }, { filter: "grayscale(0.8)", opacity: 0.7, duration: 0.3, immediateRender: false }, 9.6);
+    tl.fromTo("#s4-warn", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 9.6);
+    wipeIn("#s4-b", 9.0); wipeIn("#s4-bn", 10.4); out("#s4-b", 15.0); out("#s4-bn", 15.0);
+    // hand-off: the button is pressed
+    wipeIn("#s4-c", 15.4);
+    tl.fromTo("#s4-check", { scale: 1 }, { scale: 0.94, duration: 0.15, ease: "power2.in", immediateRender: false }, 18.4);
+    tl.fromTo("#s4-check", { scale: 0.94 }, { scale: 1, duration: 0.3, ease: "back.out(1.6)", immediateRender: false }, 18.55);
+    window.__timelines["s4"] = tl;
+  </script>
+</template>

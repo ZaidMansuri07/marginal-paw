@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">
+  <!-- LABELLED PLACEHOLDER: replace with a real shelter pet photo (with written consent). -->
+  <rect width="1200" height="1200" fill="#e8d6c2"/>
+  <g fill="#d4b89b">
+    <ellipse cx="600" cy="690" rx="190" ry="160"/>
+    <ellipse cx="400" cy="470" rx="72" ry="96" transform="rotate(-20 400 470)"/>
+    <ellipse cx="530" cy="380" rx="72" ry="100"/>
+    <ellipse cx="670" cy="380" rx="72" ry="100"/>
+    <ellipse cx="800" cy="470" rx="72" ry="96" transform="rotate(20 800 470)"/>
+  </g>
+  <text x="600" y="960" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="64" fill="#8a6a4a">PET PHOTO</text>
+  <text x="600" y="1036" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="40" fill="#8a6a4a">placeholder: a real shelter pet, with consent</text>
+</svg>

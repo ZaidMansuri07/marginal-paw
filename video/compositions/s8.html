@@ -1,0 +1,58 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--paper); overflow: hidden; }
+    #s8-top { position: absolute; left: 110px; top: 70px; width: 1700px; height: 290px; }
+    .s8-say { position: absolute; left: 0; top: 0; width: 1700px; font-size: 84px; }
+    .s8-note { position: absolute; left: 4px; top: 200px; width: 1700px; }
+    .s8-row { position: absolute; left: 110px; width: 1720px; height: 120px; }
+    .s8-lbl { position: absolute; left: 0; top: 18px; width: 440px; font-size: 34px; font-weight: 700; line-height: 1.15; }
+    .s8-lbl small { display: block; font-size: 26px; font-weight: 400; color: var(--muted); }
+    .s8-tiles { position: absolute; left: 470px; top: 0; display: flex; gap: 14px; }
+    .s8-t { width: 100px; height: 100px; border-radius: 16px; background: #e8d6c2; }
+    .s8-res { position: absolute; left: 1640px; top: 22px; font-size: 52px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    #s8-r1 { top: 420px; } #s8-r2 { top: 600px; } #s8-r3 { top: 780px; }
+    #s8-r3 .s8-res { color: var(--accent); }
+  </style>
+  <div id="root" data-composition-id="s8" data-width="1920" data-height="1080">
+    <div id="s8-top">
+      <div id="s8-a" class="s8-say say">Does it pick the right pets?</div>
+      <div id="s8-an" class="s8-note note" data-hold>A shelter can sponsor 1 pet in 5. Of the pets each method picks, how many really waited 100+ days?</div>
+      <div id="s8-b" class="s8-say say">Tested on rescuers it <b>never saw</b></div>
+      <div id="s8-bn" class="s8-note note" data-hold>5-fold checks, grouped by rescuer. 95% range: 56-64%. Inside one shelter: 1.95 times better than chance.</div>
+      <div id="s8-c" class="s8-say say">Its weak spot: <b>kittens</b></div>
+      <div id="s8-cn" class="s8-note note" data-hold>Only 18% of kittens who end up waiting get flagged. We say so in the app.</div>
+    </div>
+    <div id="s8-r1" class="s8-row">
+      <div class="s8-lbl">Pick at random</div>
+      <div class="s8-tiles"><i class="s8-t"></i><i class="s8-t r1"></i><i class="s8-t"></i><i class="s8-t"></i><i class="s8-t r1"></i><i class="s8-t"></i><i class="s8-t"></i><i class="s8-t"></i><i class="s8-t r1"></i><i class="s8-t"></i></div>
+      <div class="s8-res">28%</div>
+    </div>
+    <div id="s8-r2" class="s8-row">
+      <div class="s8-lbl">Simple rule<small>adults with few photos</small></div>
+      <div class="s8-tiles"><i class="s8-t r2"></i><i class="s8-t"></i><i class="s8-t"></i><i class="s8-t r2"></i><i class="s8-t"></i><i class="s8-t r2"></i><i class="s8-t"></i><i class="s8-t"></i><i class="s8-t"></i><i class="s8-t r2"></i></div>
+      <div class="s8-res">42%</div>
+    </div>
+    <div id="s8-r3" class="s8-row">
+      <div class="s8-lbl">Marginal Paw</div>
+      <div class="s8-tiles"><i class="s8-t r3"></i><i class="s8-t r3"></i><i class="s8-t"></i><i class="s8-t r3"></i><i class="s8-t r3"></i><i class="s8-t"></i><i class="s8-t r3"></i><i class="s8-t"></i><i class="s8-t r3"></i><i class="s8-t"></i></div>
+      <div class="s8-res">60%</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const wipeIn = (sel, t) => tl.fromTo(sel, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.out" }, t);
+    const out = (sel, t) => tl.fromTo(sel, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, t);
+    gsap.set(["#s8-an", "#s8-b", "#s8-bn", "#s8-c", "#s8-cn"], { clipPath: "inset(0 100% 0 0)" });
+    wipeIn("#s8-a", 0.3); wipeIn("#s8-an", 1.2); out("#s8-a", 14.2); out("#s8-an", 14.2);
+    const row = (n, t, fill) => {
+      tl.fromTo(`#s8-r${n} .s8-lbl`, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.4, ease: "power3.out" }, t);
+      tl.fromTo(`#s8-r${n} .s8-t`, { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: "back.out(1.6)", stagger: 0.04 }, t + 0.2);
+      tl.fromTo(`#s8-r${n} .r${n}`, { backgroundColor: "#e8d6c2" }, { backgroundColor: fill, duration: 0.2, stagger: 0.25 }, t + 1.2);
+      tl.fromTo(`#s8-r${n} .s8-res`, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(1.6)" }, t + 2.8);
+    };
+    row(1, 2.2, "#1d2b36"); row(2, 6.2, "#1d2b36"); row(3, 10.2, "#e4572e");
+    wipeIn("#s8-b", 14.6); wipeIn("#s8-bn", 15.6); out("#s8-b", 20.0); out("#s8-bn", 20.0);
+    wipeIn("#s8-c", 20.4); wipeIn("#s8-cn", 21.4);
+    window.__timelines["s8"] = tl;
+  </script>
+</template>

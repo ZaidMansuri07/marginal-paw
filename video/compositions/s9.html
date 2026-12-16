@@ -1,0 +1,37 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--paper); overflow: hidden; }
+    #s9-big { position: absolute; left: 100px; top: 250px; font-weight: 900; font-size: 360px; line-height: 1;
+      letter-spacing: -0.04em; color: var(--ink); }
+    #s9-big b { color: var(--accent); }
+    #s9-under { position: absolute; left: 116px; top: 640px; font-weight: 700; font-size: 56px; }
+    #s9-text { position: absolute; left: 1080px; top: 300px; width: 760px; height: 560px; }
+    .s9-say { position: absolute; left: 0; top: 0; width: 760px; font-size: 80px; }
+    .s9-note { position: absolute; left: 0; top: 200px; width: 740px; }
+  </style>
+  <div id="root" data-composition-id="s9" data-width="1920" data-height="1080">
+    <div id="s9-big">RM <b>0</b></div>
+    <div id="s9-under">to run, for the shelter</div>
+    <div id="s9-text">
+      <div id="s9-a" class="s9-say say">No bills</div>
+      <div id="s9-an" class="s9-note note" data-hold>Free hosting. The AI runs on the phone: no per-photo bill.</div>
+      <div id="s9-b" class="s9-say say">Nothing leaves the phone</div>
+      <div id="s9-bn" class="s9-note note" data-hold>No server, no account. Photos are checked on the device.</div>
+      <div id="s9-c" class="s9-say say">26 MB, once</div>
+      <div id="s9-cn" class="s9-note note" data-hold>Downloaded on the first visit, then cached. Tested on a real Android phone.</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const wipeIn = (sel, t) => tl.fromTo(sel, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.out" }, t);
+    const out = (sel, t) => tl.fromTo(sel, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, t);
+    gsap.set(["#s9-an", "#s9-b", "#s9-bn", "#s9-c", "#s9-cn"], { clipPath: "inset(0 100% 0 0)" });
+    // hero move: the number is stamped down
+    tl.fromTo("#s9-big", { scale: 1.25, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: "power4.out" }, 0.2);
+    wipeIn("#s9-under", 0.8);
+    wipeIn("#s9-a", 1.2); wipeIn("#s9-an", 2.0); out("#s9-a", 5.8); out("#s9-an", 5.8);
+    wipeIn("#s9-b", 6.2); wipeIn("#s9-bn", 7.0); out("#s9-b", 10.8); out("#s9-bn", 10.8);
+    wipeIn("#s9-c", 11.2); wipeIn("#s9-cn", 12.0);
+    window.__timelines["s9"] = tl;
+  </script>
+</template>

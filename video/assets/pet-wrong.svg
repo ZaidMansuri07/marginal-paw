@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <!-- A photo with no pet in it (a food bowl drawn in flat shapes), used to show the "no cat or dog" check. -->
+  <rect width="600" height="600" fill="#cfd8cf"/>
+  <ellipse cx="300" cy="400" rx="200" ry="60" fill="#8fa39a"/>
+  <path d="M110 330 h380 l-40 90 h-300 z" fill="#5f7d70"/>
+  <ellipse cx="300" cy="330" rx="190" ry="34" fill="#c7a46a"/>
+  <text x="300" y="170" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="44" fill="#41584e">FOOD BOWL</text>
+</svg>

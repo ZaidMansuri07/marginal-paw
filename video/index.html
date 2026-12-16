@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      /* The app's own palette (app/css/app.css). One accent per shot. */
+      :root {
+        --paper: #fbf8f4; --card: #ffffff; --soft: #fff6ec; --line: #e3ddd4;
+        --ink: #1d2b36; --muted: #5b6770; --accent: #e4572e; --good: #2a7d4f; --warn: #b5560b;
+        --font: "Inter", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); }
+      #root { position: relative; width: 100%; height: 100%; font-family: var(--font); color: var(--ink); background: var(--paper); }
+
+      /* Shared type */
+      .say { font-weight: 900; font-size: 96px; line-height: 1.04; letter-spacing: -0.02em; color: var(--ink); }
+      .say b { color: var(--accent); font-weight: 900; }
+      .body { font-weight: 700; font-size: 44px; line-height: 1.2; color: var(--ink); }
+      .note { font-weight: 400; font-size: 30px; line-height: 1.3; color: var(--muted); }
+
+      /* Shared phone: ink body, 16 px bezel, real app UI inside */
+      .phone { position: absolute; width: 480px; height: 980px; border-radius: 64px; background: var(--ink);
+        padding: 16px; box-shadow: 0 24px 60px rgba(29, 43, 54, 0.18); }
+      .screen { position: relative; width: 100%; height: 100%; border-radius: 50px; overflow: hidden;
+        background: var(--paper); font-size: 24px; line-height: 1.4; color: var(--ink); }
+      .ui-top { display: flex; align-items: center; gap: 12px; padding: 54px 26px 16px; background: var(--card);
+        border-bottom: 1px solid var(--line); }
+      .ui-brand { font-weight: 900; font-size: 28px; }
+      .ui-tabs { display: flex; gap: 8px; padding: 14px 20px 4px; }
+      .ui-tab { border: 1px solid var(--line); background: var(--paper); padding: 6px 14px; border-radius: 999px; font-size: 20px; }
+      .ui-tab.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+      .ui-body { padding: 14px 22px; }
+      .ui-h1 { font-weight: 900; font-size: 34px; margin: 6px 0 4px; }
+      .ui-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 14px 0; }
+      .ui-primary { display: inline-block; background: var(--accent); color: #fff; font-weight: 700; border-radius: 10px; padding: 12px 18px; font-size: 28px; }
+      .ui-btn { display: inline-block; background: var(--card); color: var(--ink); border: 1px solid var(--ink); border-radius: 10px; padding: 10px 16px; font-size: 22px; }
+      .ui-badge { display: inline-block; font-weight: 900; font-size: 32px; padding: 6px 16px; border-radius: 99px; background: var(--accent); color: #fff; }
+      .ui-muted { color: var(--muted); }
+      .ui-progress { height: 14px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 8px 0; }
+      .ui-progress > i { display: block; height: 100%; background: var(--accent); }
+      .ph { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+      .ph img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+      .ph.cover { outline: 5px solid var(--accent); }
+      .ph .tag { position: absolute; top: 8px; left: 8px; background: var(--accent); color: #fff; font-size: 22px;
+        font-weight: 700; padding: 2px 12px; border-radius: 99px; white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="160" data-width="1920" data-height="1080">
+      <div id="s1" data-composition-id="s1" data-composition-src="compositions/s1.html" data-start="0" data-duration="10" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s2" data-composition-id="s2" data-composition-src="compositions/s2.html" data-start="10" data-duration="14" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s3" data-composition-id="s3" data-composition-src="compositions/s3.html" data-start="24" data-duration="8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s4" data-composition-id="s4" data-composition-src="compositions/s4.html" data-start="32" data-duration="20" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s5" data-composition-id="s5" data-composition-src="compositions/s5.html" data-start="52" data-duration="14" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s6" data-composition-id="s6" data-composition-src="compositions/s6.html" data-start="66" data-duration="20" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s7" data-composition-id="s7" data-composition-src="compositions/s7.html" data-start="86" data-duration="18" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s8" data-composition-id="s8" data-composition-src="compositions/s8.html" data-start="104" data-duration="26" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s9" data-composition-id="s9" data-composition-src="compositions/s9.html" data-start="130" data-duration="16" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s10" data-composition-id="s10" data-composition-src="compositions/s10.html" data-start="146" data-duration="14" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,74 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--paper); overflow: hidden; }
+    #s7-phone { left: 1300px; top: 50px; }
+    .s7-view { position: absolute; left: 0; top: 120px; width: 100%; padding: 14px 22px; }
+    #s7-gift { margin-top: 12px; }
+    #s7-ty { background: var(--soft); border-radius: 14px; padding: 22px; margin-top: 10px; }
+    #s7-ty h4 { font-size: 40px; font-weight: 900; margin-bottom: 6px; }
+    #s7-ty .g { margin-top: 12px; font-size: 20px; } #s7-ty .g b { display: block; font-size: 22px; }
+    #s7-ty .rule { margin-top: 14px; font-size: 17px; color: var(--muted); }
+    #s7-text { position: absolute; left: 110px; top: 250px; width: 1080px; height: 640px; }
+    .s7-say { position: absolute; left: 0; top: 0; width: 1080px; }
+    .s7-note { position: absolute; left: 0; top: 330px; width: 1000px; }
+  </style>
+  <div id="root" data-composition-id="s7" data-width="1920" data-height="1080">
+    <div id="s7-phone" class="phone">
+      <div class="screen">
+        <div class="ui-top"><span class="ui-brand">Marginal Paw</span></div>
+        <div id="s7-v1" class="s7-view">
+          <div class="ui-h1">Milo's campaign</div>
+          <div class="ui-progress"><i id="s7-bar"></i></div>
+          <div><b>RM <span id="s7-rm">0</span></b> of RM 150 · <span id="s7-days">0</span> of 30 days of care</div>
+          <div id="s7-gift" class="ui-card"><b>Gift recorded</b><div class="ui-muted">RM 60 · DuitNow QR · today (example)</div></div>
+          <div id="s7-rec" class="ui-primary">Record a gift you received</div>
+        </div>
+        <div id="s7-v2" class="s7-view">
+          <div class="ui-h1">Thank-you post</div>
+          <div id="s7-ty">
+            <h4>Thank you!</h4>
+            <div>Together you funded 12 days of food &amp; care for 1 pet.</div>
+            <div class="g"><b>Kibble Club</b>Aina, Daniel <span class="ui-muted">(example names)</span></div>
+            <div class="g"><b>New Friends</b>Mei Ling</div>
+            <div class="g">+ 3 kind friends who gave quietly</div>
+            <div class="rule">Names shown only with permission. Amounts are never shown.</div>
+          </div>
+        </div>
+        <div id="s7-v3" class="s7-view">
+          <div class="ui-h1">Milo's campaign</div>
+          <div class="ui-card" style="font-size:26px"><b>🎉 Milo has been adopted!</b><br />Thank you. Gifts now go to the next pet's care.</div>
+        </div>
+      </div>
+    </div>
+    <div id="s7-text">
+      <div id="s7-a" class="s7-say say">The shelter records each <b>real gift</b></div>
+      <div id="s7-an" class="s7-note note" data-hold>QR, bank transfer, e-wallet or cash. Progress shows only gifts that really arrived.</div>
+      <div id="s7-b" class="s7-say say">Then says <b>thank you</b></div>
+      <div id="s7-bn" class="s7-note note" data-hold>Donor names only if they agreed. Amounts are never shown.</div>
+      <div id="s7-c" class="s7-say say">Adopted? Gifts move to the <b>next pet</b></div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const wipeIn = (sel, t) => tl.fromTo(sel, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.out" }, t);
+    const out = (sel, t) => tl.fromTo(sel, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, t);
+    const inn = (sel, t) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, t);
+    gsap.set(["#s7-an", "#s7-b", "#s7-bn", "#s7-c"], { clipPath: "inset(0 100% 0 0)" });
+    gsap.set(["#s7-v2", "#s7-v3", "#s7-gift"], { opacity: 0 });
+    // record a gift: press, card appears, bar fills (RM 60 at RM 5 a day = 12 days)
+    tl.fromTo("#s7-rec", { scale: 1 }, { scale: 0.94, duration: 0.15, ease: "power2.in" }, 1.2);
+    tl.fromTo("#s7-rec", { scale: 0.94 }, { scale: 1, duration: 0.3, ease: "back.out(1.6)", immediateRender: false }, 1.35);
+    inn("#s7-gift", 1.6);
+    const c = { v: 0 }, rm = document.querySelector("#s7-rm"), dd = document.querySelector("#s7-days");
+    tl.fromTo(c, { v: 0 }, { v: 60, duration: 1.4, ease: "power2.out", onUpdate: () => { rm.textContent = Math.round(c.v); dd.textContent = Math.floor(c.v / 5); } }, 2.0);
+    tl.fromTo("#s7-bar", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 0.4, duration: 1.4, ease: "power2.out" }, 2.0);
+    wipeIn("#s7-a", 0.3); wipeIn("#s7-an", 1.6); out("#s7-a", 6.6); out("#s7-an", 6.6);
+    // thank-you post
+    out("#s7-v1", 7.0); inn("#s7-v2", 7.2);
+    wipeIn("#s7-b", 7.0); wipeIn("#s7-bn", 8.2); out("#s7-b", 12.8); out("#s7-bn", 12.8);
+    // adopted
+    out("#s7-v2", 13.2); inn("#s7-v3", 13.4);
+    wipeIn("#s7-c", 13.2);
+    window.__timelines["s7"] = tl;
+  </script>
+</template>

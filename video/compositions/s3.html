@@ -1,0 +1,38 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--paper); overflow: hidden; }
+    #s3-phone { left: 1300px; top: 50px; transform-origin: 50% 50%; }
+    #s3-title { position: absolute; left: 110px; top: 300px; width: 1050px; font-weight: 900; font-size: 150px;
+      line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
+    #s3-title b { color: var(--accent); }
+    #s3-sub { position: absolute; left: 114px; top: 500px; width: 980px; }
+    #s3-free { position: absolute; left: 114px; top: 680px; width: 980px; }
+  </style>
+  <div id="root" data-composition-id="s3" data-width="1920" data-height="1080">
+    <div id="s3-phone" class="phone">
+      <div id="s3-screen" class="screen">
+        <div class="ui-top"><span class="ui-brand">Marginal Paw</span></div>
+        <div class="ui-tabs"><span class="ui-tab on">Add a pet</span><span class="ui-tab">Campaigns</span></div>
+        <div class="ui-body">
+          <div class="ui-h1">Add a pet</div>
+          <div class="ui-muted">Add photos and the listing details. We pick the best cover photo and tell you if this pet is likely to wait long.</div>
+          <div class="ui-card"><b>1. Photos</b><div class="ui-muted" style="margin-top:10px;padding:26px;border:2px dashed var(--line);border-radius:14px;background:var(--soft);text-align:center">Tap to add photos</div></div>
+          <div class="ui-card"><b>2. Listing</b><div class="ui-muted">Name, age, breed, health, description</div></div>
+        </div>
+      </div>
+    </div>
+    <div id="s3-title">Marginal <b>Paw</b></div>
+    <div id="s3-sub" class="body">Finds the pets who will wait longest. Helps the shelter fund their care.</div>
+    <div id="s3-free" class="note" data-hold>Free. Runs in the shelter's phone browser. No account.</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s3-phone", { x: -1035, y: -15, scaleX: 0.369, scaleY: 0.181, backgroundColor: "#e4572e", borderRadius: 120 },
+      { x: 0, y: 0, scaleX: 1, scaleY: 1, backgroundColor: "#1d2b36", borderRadius: 64, duration: 1.2, ease: "power2.inOut" }, 0);
+    tl.fromTo("#s3-screen", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 1.1);
+    tl.fromTo("#s3-title", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.6, ease: "power3.out" }, 0.9);
+    tl.fromTo("#s3-sub", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.out" }, 2.2);
+    tl.fromTo("#s3-free", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 3.4);
+    window.__timelines["s3"] = tl;
+  </script>
+</template>

@@ -1,0 +1,58 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--paper); overflow: hidden; }
+    #s5-phone { left: 140px; top: 50px; }
+    #s5-gauge { position: relative; height: 18px; border-radius: 99px; background: linear-gradient(90deg, #cfe8d8, #f6e3b4, #f3b49d); margin: 14px 0 34px; }
+    #s5-mark { position: absolute; top: -7px; left: 0; width: 6px; height: 32px; background: var(--ink); border-radius: 3px; }
+    #s5-gl { position: absolute; top: 28px; left: 0; font-size: 17px; color: var(--muted); }
+    #s5-gr { position: absolute; top: 28px; right: 0; font-size: 17px; color: var(--muted); }
+    .s5-tips { padding-left: 24px; font-size: 20px; line-height: 1.35; }
+    .s5-tips li { margin: 8px 0; }
+    #s5-text { position: absolute; left: 760px; top: 230px; width: 1050px; height: 640px; }
+    .s5-say { position: absolute; left: 0; top: 0; width: 1050px; }
+    .s5-note { position: absolute; left: 0; top: 330px; width: 980px; }
+  </style>
+  <div id="root" data-composition-id="s5" data-width="1920" data-height="1080">
+    <div id="s5-phone" class="phone">
+      <div class="screen">
+        <div class="ui-top"><span class="ui-brand">Marginal Paw</span></div>
+        <div class="ui-body">
+          <div class="ui-h1">Milo</div>
+          <div class="ui-card">
+            <div><span id="s5-badge" class="ui-badge">Needs a boost</span></div>
+            <div style="margin-top:10px">More likely to wait than <b>86%</b> of past listings <span class="ui-muted">(example)</span></div>
+            <div id="s5-gauge" data-layout-allow-overflow><b id="s5-mark"></b><span id="s5-gl">adopted fast</span><span id="s5-gr">waits long</span></div>
+            <div style="font-size:21px">This is the group where sponsorship helps most: start a campaign now, before the wait gets long.</div>
+          </div>
+          <div id="s5-tipbox" class="ui-card"><b>Ideas from 14,993 past listings</b>
+            <ul class="s5-tips">
+              <li>Add a few more photos: 31.5% of past listings with 1-2 photos waited 100+ days, 26.9% with 3-5, 18.5% with 6 or more.</li>
+              <li>Write a little more about Milo: listings under 20 words waited 100+ days 31.9% of the time, 60-149 words 26.1%.</li>
+            </ul>
+          </div>
+          <div id="s5-start" class="ui-primary">Start a sponsor campaign for Milo</div>
+        </div>
+      </div>
+    </div>
+    <div id="s5-text">
+      <div id="s5-a" class="s5-say say">It flags the pets most likely to <b>wait longest</b></div>
+      <div id="s5-an" class="s5-note note" data-hold>Learned from 14,993 past Malaysian listings. Only the shelter sees this. Donors never do.</div>
+      <div id="s5-b" class="s5-say say">With tips from <b>real past listings</b></div>
+      <div id="s5-bn" class="s5-note note" data-hold>Listings with 6+ photos waited 100+ days 18.5% of the time. With 1-2 photos: 31.5%.</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const wipeIn = (sel, t) => tl.fromTo(sel, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.out" }, t);
+    const out = (sel, t) => tl.fromTo(sel, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, t);
+    gsap.set(["#s5-an", "#s5-b", "#s5-bn"], { clipPath: "inset(0 100% 0 0)" });
+    tl.fromTo("#s5-badge", { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: "back.out(1.6)" }, 0.5);
+    tl.fromTo("#s5-mark", { x: 0 }, { x: 330, duration: 1.2, ease: "power3.out" }, 0.8);
+    tl.fromTo("#s5-tipbox", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 6.6);
+    wipeIn("#s5-a", 0.9); wipeIn("#s5-an", 2.6); out("#s5-a", 6.4); out("#s5-an", 6.4);
+    wipeIn("#s5-b", 6.8); wipeIn("#s5-bn", 8.0);
+    tl.fromTo("#s5-start", { scale: 1 }, { scale: 0.94, duration: 0.15, ease: "power2.in" }, 12.9);
+    tl.fromTo("#s5-start", { scale: 0.94 }, { scale: 1, duration: 0.3, ease: "back.out(1.6)", immediateRender: false }, 13.05);
+    window.__timelines["s5"] = tl;
+  </script>
+</template>
