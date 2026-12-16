@@ -2,3 +2,5 @@
 *.onnx binary
 *.wasm binary
 *.bin binary
+*.part0 binary
+*.part1 binary
