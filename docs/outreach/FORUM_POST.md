@@ -1,6 +1,7 @@
 # Draft: competition forum post (optional)
 
-Post in the competition's Discussion tab only after the repository is public and the app is deployed.
+Post in the competition's Discussion tab only after the repository is public and the app is deployed
+(both done 16 Dec 2026, so this is ready to post).
 Purpose: be open about the pilot, check it is fine with the hosts, and share something useful with others.
 
 ---
@@ -14,8 +15,8 @@ likely to wait longest for a home (trained on the Adoption Prediction data, vali
 and makes sponsor pictures with the shelter's own DuitNow QR. No server: photos and data stay on the device,
 and donors pay the shelter directly.
 
-- App: [app link]
-- Code (Apache-2.0): [GitHub link]
+- App: https://marginal-paw.pages.dev
+- Code (Apache-2.0): https://github.com/ZaidMansuri07/marginal-paw
 
 We would like to invite a few Malaysian shelters and rescuers to try it for two weeks and tell us what works.
 How we plan to keep it within the rules:
