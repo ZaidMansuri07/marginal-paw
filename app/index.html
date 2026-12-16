@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Free tool for shelters: pick the best cover photo, spot pets likely to wait longest, and run sponsor campaigns.">
+<title>Marginal Paw - help the pets who wait longest</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">🐾 Marginal Paw</div>
+  <nav aria-label="Sections">
+    <button data-tab="add" class="on">Add a pet</button>
+    <button data-tab="campaigns">Campaigns</button>
+    <button data-tab="dash">Shelter dashboard</button>
+  </nav>
+</header>
+<div class="demo-banner" id="banner">Demo: payments are <b>simulated</b>, no money moves. Everything you enter stays in this browser.</div>
+<main>
+  <!-- ============ ADD A PET ============ -->
+  <section id="tab-add" class="tab on">
+    <h1>Add a pet</h1>
+    <p class="lead">Add photos and the listing details. We pick the best cover photo and tell you if this pet is likely to
+      wait long for a home, so you can start a sponsor campaign early.</p>
+    <ol class="steps small"><li>Add photos and details</li><li>Start a sponsor campaign</li><li>Post the card and caption</li>
+      <li>Record gifts that arrive</li><li>Post a thank-you</li></ol>
+
+    <div class="card">
+      <h2>1. Photos</h2>
+      <label class="drop" id="drop"><input type="file" id="photo-input" accept="image/*" multiple>
+        <span>📷 <b>Choose photos</b> or drop them here (up to 12)</span></label>
+      <div id="model-status" class="small muted" aria-live="polite"></div>
+      <div id="photo-grid" class="photo-grid"></div>
+    </div>
+
+    <form id="pet-form" class="card" autocomplete="off">
+      <h2>2. Listing</h2>
+      <div class="form-grid">
+        <label class="f">Dog or cat<select name="Type" id="f-type"><option value="1">Dog</option><option value="2">Cat</option></select></label>
+        <label class="f">Name<input name="Name" maxlength="40" placeholder="e.g. Milo"></label>
+        <label class="f">Age<span class="row"><input name="AgeNum" type="number" min="0" max="300" value="6" style="width:5em">
+          <select name="AgeUnit"><option value="1">months</option><option value="12">years</option></select></span></label>
+        <label class="f">Gender<select name="Gender"><option value="1">Male</option><option value="2">Female</option><option value="3">Group (mixed)</option></select></label>
+        <label class="f">Main breed<select name="Breed1" id="f-breed1"></select></label>
+        <label class="f">Second breed<select name="Breed2" id="f-breed2"></select></label>
+        <label class="f">Main colour<select name="Color1" class="colors"></select></label>
+        <label class="f">Second colour<select name="Color2" class="colors opt"></select></label>
+        <label class="f">Third colour<select name="Color3" class="colors opt"></select></label>
+        <label class="f">Size when grown<select name="MaturitySize"><option value="1">Small</option><option value="2" selected>Medium</option><option value="3">Large</option><option value="4">Extra large</option><option value="0">Not sure</option></select></label>
+        <label class="f">Fur length<select name="FurLength"><option value="1" selected>Short</option><option value="2">Medium</option><option value="3">Long</option><option value="0">Not sure</option></select></label>
+        <label class="f">Health<select name="Health"><option value="1">Healthy</option><option value="2">Minor injury</option><option value="3">Serious injury</option></select></label>
+        <label class="f">Vaccinated<select name="Vaccinated"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select></label>
+        <label class="f">Dewormed<select name="Dewormed"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select></label>
+        <label class="f">Spayed / neutered<select name="Sterilized"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select></label>
+        <label class="f">How many pets in this listing<input name="Quantity" type="number" min="1" max="20" value="1"></label>
+        <label class="f">Adoption fee (RM)<input name="Fee" type="number" min="0" max="3000" value="0"></label>
+        <label class="f">State<select name="State" id="f-state"></select></label>
+        <label class="f">Videos in the listing<input name="VideoAmt" type="number" min="0" max="10" value="0"></label>
+        <label class="f wide">Description (any language)<textarea name="Description" maxlength="6000"
+          placeholder="Personality, health, what kind of home suits them..."></textarea></label>
+      </div>
+      <p class="row"><button type="submit" class="primary" id="check-btn">Check this listing</button>
+        <span class="small muted" id="form-note"></span></p>
+    </form>
+
+    <div id="result" class="card hidden" aria-live="polite"></div>
+  </section>
+
+  <!-- ============ CAMPAIGNS ============ -->
+  <section id="tab-campaigns" class="tab">
+    <h1>Sponsor campaigns</h1>
+    <p class="lead" id="camp-lead">What donors would see (demo). Each gift pays for food and care while a pet waits for a home.</p>
+    <div id="campaign-view"></div>
+    <div id="campaign-list" class="camp-list"></div>
+    <p id="no-campaigns" class="muted">No campaigns yet. Add a pet and press "Start a sponsor campaign".</p>
+  </section>
+
+  <!-- ============ DASHBOARD ============ -->
+  <section id="tab-dash" class="tab">
+    <h1>Shelter dashboard</h1>
+    <div class="card">
+      <h2>Your shelter</h2>
+      <div class="form-grid">
+        <label class="f wide">How you use Marginal Paw<select id="s-mode">
+          <option value="demo">Trying it out (simulated gifts)</option>
+          <option value="real">Real pilot (I record real gifts)</option></select></label>
+        <label class="f">Shelter or rescuer name (as your bank shows it to payers)<input id="s-name" maxlength="60" placeholder="e.g. Happy Tails Rescue"></label>
+        <label class="f">Your cost to feed &amp; care for one pet, per day (RM)<input id="s-cost" type="number" min="0.5" max="200" step="0.5" placeholder="e.g. 4"></label>
+        <label class="f">Instagram or Facebook handle<input id="s-handle" maxlength="40" placeholder="e.g. @happytailsrescue"></label>
+        <label class="f">Language for pictures<select id="s-lang"><option value="en">English</option><option value="ms">Bahasa Malaysia</option></select></label>
+      </div>
+      <p class="small muted">The cost per day turns gifts into "days of food &amp; care". Use your own number.</p>
+      <h3>How donors pay you</h3>
+      <p class="small muted">Donors pay <b>you</b> directly. Marginal Paw never touches money and never sees your bank login.
+        For small gifts, your own DuitNow QR usually costs you the least (see the cost notes in our README).</p>
+      <div class="form-grid">
+        <label class="f">Your DuitNow QR (a picture of it)<input id="s-qr" type="file" accept="image/*"></label>
+        <label class="f">Payment or donation link (optional)<input id="s-link" type="url" maxlength="300" placeholder="https://..."></label>
+        <label class="f wide">Other way to give, in a few words (optional)<input id="s-paytext" maxlength="120" placeholder="e.g. Bank transfer: Maybank, Happy Tails Rescue"></label>
+      </div>
+      <div id="qr-preview" class="row" style="margin-top:.6rem"></div>
+    </div>
+
+    <div class="card">
+      <h2>Impact so far</h2>
+      <p class="row hidden" id="rec-row"><button class="primary" id="rec-open" type="button">Record a gift you received</button></p>
+      <div class="big-numbers" id="impact"></div>
+      <p class="small muted" id="impact-note"></p>
+      <div id="held"></div>
+      <div id="recent-gifts"></div>
+    </div>
+
+    <div class="card">
+      <h2>Thank-you post</h2>
+      <p class="small muted">Names appear only if the donor ticked the box. Groups by how often people gave, never by amount.</p>
+      <div class="row"><select id="ty-period" aria-label="Period"><option value="7">Last 7 days</option><option value="31">Last 31 days</option><option value="0">All time</option></select>
+        <select id="ty-lang" aria-label="Language"><option value="en">English</option><option value="ms">Bahasa Malaysia</option></select>
+        <button class="btn" id="ty-make" type="button">Make the post</button></div>
+      <div id="ty-out"></div>
+    </div>
+
+    <div class="card">
+      <h2>Next 10 months: at least how much?</h2>
+      <p class="small muted">An estimate from ranges you can change, never a promise. After 2+ months of your own gifts it can use your own history.</p>
+      <div class="form-grid" id="fc-form">
+        <label class="f">New pets listed per month<input id="fc-listings" type="number" min="0" max="2000" value="10"></label>
+        <label class="f">Share likely to need sponsorship (%)<input id="fc-flag" type="number" min="0" max="100" value="20"></label>
+        <label class="f">Days of care one sponsorship covers<input id="fc-days" type="number" min="1" max="365" value="30"></label>
+        <label class="f">People who open your campaign links per month<span class="range"><input id="fc-vlo" type="number" min="0" value="100"> to <input id="fc-vhi" type="number" min="0" value="400"></span></label>
+        <label class="f">Of them, % who give<span class="range"><input id="fc-slo" type="number" min="0" max="100" step="0.5" value="1"> to <input id="fc-shi" type="number" min="0" max="100" step="0.5" value="3"></span></label>
+        <label class="f">Average gift (RM)<span class="range"><input id="fc-glo" type="number" min="1" value="10"> to <input id="fc-ghi" type="number" min="1" value="30"></span></label>
+      </div>
+      <p class="row"><button class="btn" id="fc-run">Run 4,000 simulated futures</button>
+        <label class="small"><input type="checkbox" id="fc-own"> use my own monthly history</label></p>
+      <div id="fc-out"></div>
+    </div>
+
+    <div class="card">
+      <h2>Your data</h2>
+      <p class="small">Everything lives only in this browser on this device. If you clear the browser, change phone or lose it, the data is gone,
+        so keep a backup file. To move to another device, restore the backup there.</p>
+      <p class="row"><button class="primary" id="backup" type="button">Download backup</button>
+        <label class="btn" for="restore-file" style="cursor:pointer">Restore a backup</label><input id="restore-file" type="file" accept=".json,application/json" class="hidden">
+        <span class="small muted" id="backup-note"></span></p>
+      <p class="row"><button class="btn" id="exp-gifts" type="button">Download gifts (CSV)</button><button class="btn" id="exp-pets" type="button">Download pets (CSV)</button>
+        <button class="btn" id="reset" type="button">Delete everything in this browser</button></p>
+      <p class="small muted">The backup and gifts.csv contain donor names and your private notes: keep them private.
+        pets.csv has no donor data and can be shared with volunteers.</p>
+    </div>
+
+    <div class="card hidden" id="feedback">
+      <h2>Help us improve</h2>
+      <p>Trying Marginal Paw with your shelter? Tell us what worked and what did not (about 3 minutes).</p>
+      <p><a class="btn" id="feedback-link" href="#" target="_blank" rel="noopener noreferrer">Open the feedback form</a></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <details><summary>How this works, and its limits</summary>
+    <p><b>Photo model:</b> DINOv2-small (Meta, Apache-2.0), compressed to 22.6 MB and run inside your browser. It is downloaded
+      once, then cached. Your photos never leave your device.</p>
+    <p><b>Best cover photo:</b> ranks your photos by predicted appeal. On photos it never saw, it picks the more popular of two
+      photos about 67% of the time (a coin flip is 50%), so treat it as a helpful second opinion.</p>
+    <p><b>"Needs a boost":</b> a model trained on 14,993 past Malaysian listings (2018) flags the 20% most likely to wait 100+ days.
+      Tested on rescuers it never saw: 60% of flagged pets really waited that long, against 28% at random. It is a ranking of
+      patterns in past listings, not a judgement of the pet and not a promise. It often misses kittens who end up waiting.</p>
+    <p><b>Pet check:</b> warns when it cannot see a cat or dog (it never blocks you).</p>
+    <p><b>Money:</b> in demo mode the give buttons are simulated. In real pilot mode donors pay the shelter directly (its own QR,
+      bank or link) and the shelter records each gift here. Marginal Paw never holds or moves money.</p>
+    <p><b>Your data:</b> stays in this browser (no account, no server). Donor names appear only if the donor agreed.</p>
+    <p>Open source: Apache-2.0. Uses ONNX Runtime Web (MIT). Not affiliated with PetFinder.my.</p>
+  </details>
+</footer>
+
+<dialog id="gift-dialog">
+  <form method="dialog" id="gift-form">
+    <h2 id="gd-title">Give</h2>
+    <label class="f">Amount (RM)<input id="gd-amount" type="number" min="1" max="1000" step="1" required></label>
+    <p><label class="small"><input type="checkbox" id="gd-show"> Show my first name or nickname in the shelter's thank-you post</label></p>
+    <label class="f" id="gd-name-wrap">First name or nickname<input id="gd-name" maxlength="24"></label>
+    <p class="small muted">Simulated payment: no money moves in this demo. Amounts are never shown publicly.</p>
+    <p id="gd-err" class="small warn"></p>
+    <p class="row"><button class="primary" id="gd-ok" value="ok">Give (simulated)</button><button class="btn" value="cancel" formnovalidate>Cancel</button></p>
+  </form>
+</dialog>
+<dialog id="rec-dialog">
+  <form method="dialog" id="rec-form">
+    <h2>Record a gift you received</h2>
+    <p class="small muted">Only gifts that really reached your account or hand. Check your bank or e-wallet first.</p>
+    <label class="f">For which pet<select id="rc-pet"></select></label>
+    <label class="f">Amount (RM)<input id="rc-amount" type="number" min="0.01" max="100000" step="0.01" required></label>
+    <label class="f">Date it arrived<input id="rc-date" type="date" required></label>
+    <label class="f">How it came<select id="rc-channel"><option>DuitNow QR</option><option>Bank transfer</option><option>E-wallet</option>
+      <option>Payment link</option><option>Cash</option><option>Other</option></select></label>
+    <p><label class="small"><input type="checkbox" id="rc-show"> The donor said yes to showing their first name or nickname in a thank-you post</label></p>
+    <label class="f hidden" id="rc-name-wrap">Name to show<input id="rc-name" maxlength="24"></label>
+    <label class="f">Private note, only for you (optional)<input id="rc-note" maxlength="120"></label>
+    <p id="rc-err" class="small warn"></p>
+    <p class="row"><button class="primary" value="ok">Save gift</button><button class="btn" value="cancel" formnovalidate>Cancel</button></p>
+  </form>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

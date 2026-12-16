@@ -1,0 +1,35 @@
+# --- Competition data: NEVER publish (competition rules forbid redistribution) ---
+data/
+*.zip
+
+# --- Research-only model files (Apple AMLR licence): never ship or commit ---
+research_only_do_not_ship/
+
+# --- Local phone benchmark: contains 3 competition photos + copies ---
+tools/phone_bench/photos/
+tools/phone_bench/model.onnx
+tools/phone_bench/refs.json
+tools/phone_bench/results.jsonl*
+tools/phone_bench/node_modules/
+
+# --- Large intermediate model files (the app ships only the int8 file) ---
+app/models/*_fp32.onnx
+app/models/*_fp16.onnx
+
+# --- Internal planning notes (kept on the owner's machine) ---
+docs/PLAN.md
+docs/PHASES.md
+docs/TOOLS_AND_REQUIREMENTS.md
+
+# --- Logs, caches, environments ---
+notebook/logs/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+node_modules/
+.env
+.env.*
+*.log
+
+# --- Build output (python tools/build_dist.py) ---
+dist/

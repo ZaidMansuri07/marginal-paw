@@ -1,0 +1,328 @@
+{
+ "note": "Only the choices the model can tell apart. Any breed or state not listed predicts exactly like 'Other'. IDs follow the public PetFinder.my listing form.",
+ "breeds": [
+  {
+   "id": 241,
+   "type": 2,
+   "name": "Abyssinian"
+  },
+  {
+   "id": 243,
+   "type": 2,
+   "name": "American Shorthair"
+  },
+  {
+   "id": 20,
+   "type": 1,
+   "name": "Beagle"
+  },
+  {
+   "id": 26,
+   "type": 1,
+   "name": "Belgian Shepherd Malinois"
+  },
+  {
+   "id": 247,
+   "type": 2,
+   "name": "Bengal"
+  },
+  {
+   "id": 39,
+   "type": 1,
+   "name": "Border Collie"
+  },
+  {
+   "id": 251,
+   "type": 2,
+   "name": "British Shorthair"
+  },
+  {
+   "id": 252,
+   "type": 2,
+   "name": "Burmese"
+  },
+  {
+   "id": 254,
+   "type": 2,
+   "name": "Calico"
+  },
+  {
+   "id": 60,
+   "type": 1,
+   "name": "Chihuahua"
+  },
+  {
+   "id": 69,
+   "type": 1,
+   "name": "Cocker Spaniel"
+  },
+  {
+   "id": 75,
+   "type": 1,
+   "name": "Dachshund"
+  },
+  {
+   "id": 76,
+   "type": 1,
+   "name": "Dalmatian"
+  },
+  {
+   "id": 78,
+   "type": 1,
+   "name": "Doberman Pinscher"
+  },
+  {
+   "id": 264,
+   "type": 2,
+   "name": "Domestic Long Hair"
+  },
+  {
+   "id": 265,
+   "type": 2,
+   "name": "Domestic Medium Hair"
+  },
+  {
+   "id": 266,
+   "type": 2,
+   "name": "Domestic Short Hair"
+  },
+  {
+   "id": 103,
+   "type": 1,
+   "name": "German Shepherd Dog"
+  },
+  {
+   "id": 109,
+   "type": 1,
+   "name": "Golden Retriever"
+  },
+  {
+   "id": 119,
+   "type": 1,
+   "name": "Husky"
+  },
+  {
+   "id": 128,
+   "type": 1,
+   "name": "Jack Russell Terrier"
+  },
+  {
+   "id": 141,
+   "type": 1,
+   "name": "Labrador Retriever"
+  },
+  {
+   "id": 276,
+   "type": 2,
+   "name": "Maine Coon"
+  },
+  {
+   "id": 152,
+   "type": 1,
+   "name": "Miniature Pinscher"
+  },
+  {
+   "id": 307,
+   "type": 0,
+   "name": "Mixed Breed"
+  },
+  {
+   "id": 283,
+   "type": 2,
+   "name": "Oriental Short Hair"
+  },
+  {
+   "id": 285,
+   "type": 2,
+   "name": "Persian"
+  },
+  {
+   "id": 173,
+   "type": 1,
+   "name": "Pit Bull Terrier"
+  },
+  {
+   "id": 178,
+   "type": 1,
+   "name": "Pomeranian"
+  },
+  {
+   "id": 179,
+   "type": 1,
+   "name": "Poodle"
+  },
+  {
+   "id": 182,
+   "type": 1,
+   "name": "Pug"
+  },
+  {
+   "id": 189,
+   "type": 1,
+   "name": "Rottweiler"
+  },
+  {
+   "id": 289,
+   "type": 2,
+   "name": "Russian Blue"
+  },
+  {
+   "id": 195,
+   "type": 1,
+   "name": "Schnauzer"
+  },
+  {
+   "id": 205,
+   "type": 1,
+   "name": "Shih Tzu"
+  },
+  {
+   "id": 292,
+   "type": 2,
+   "name": "Siamese"
+  },
+  {
+   "id": 206,
+   "type": 1,
+   "name": "Siberian Husky"
+  },
+  {
+   "id": 207,
+   "type": 1,
+   "name": "Silky Terrier"
+  },
+  {
+   "id": 213,
+   "type": 1,
+   "name": "Spitz"
+  },
+  {
+   "id": 299,
+   "type": 2,
+   "name": "Tabby"
+  },
+  {
+   "id": 218,
+   "type": 1,
+   "name": "Terrier"
+  },
+  {
+   "id": 300,
+   "type": 2,
+   "name": "Tiger"
+  },
+  {
+   "id": 303,
+   "type": 2,
+   "name": "Tortoiseshell"
+  },
+  {
+   "id": 306,
+   "type": 2,
+   "name": "Tuxedo"
+  },
+  {
+   "id": 9999,
+   "type": 0,
+   "name": "Other breed"
+  }
+ ],
+ "colors": [
+  {
+   "id": 1,
+   "name": "Black"
+  },
+  {
+   "id": 2,
+   "name": "Brown"
+  },
+  {
+   "id": 3,
+   "name": "Golden"
+  },
+  {
+   "id": 4,
+   "name": "Yellow"
+  },
+  {
+   "id": 5,
+   "name": "Cream"
+  },
+  {
+   "id": 6,
+   "name": "Gray"
+  },
+  {
+   "id": 7,
+   "name": "White"
+  }
+ ],
+ "states": [
+  {
+   "id": 41336,
+   "name": "Johor"
+  },
+  {
+   "id": 41325,
+   "name": "Kedah"
+  },
+  {
+   "id": 99999,
+   "name": "Kelantan"
+  },
+  {
+   "id": 41401,
+   "name": "Kuala Lumpur"
+  },
+  {
+   "id": 99999,
+   "name": "Labuan"
+  },
+  {
+   "id": 41324,
+   "name": "Melaka"
+  },
+  {
+   "id": 41332,
+   "name": "Negeri Sembilan"
+  },
+  {
+   "id": 41335,
+   "name": "Pahang"
+  },
+  {
+   "id": 41330,
+   "name": "Perak"
+  },
+  {
+   "id": 99999,
+   "name": "Perlis"
+  },
+  {
+   "id": 41327,
+   "name": "Pulau Pinang"
+  },
+  {
+   "id": 41345,
+   "name": "Sabah"
+  },
+  {
+   "id": 99999,
+   "name": "Sarawak"
+  },
+  {
+   "id": 41326,
+   "name": "Selangor"
+  },
+  {
+   "id": 41361,
+   "name": "Terengganu"
+  },
+  {
+   "id": 99999,
+   "name": "Outside Malaysia / not sure"
+  }
+ ],
+ "other_breed": 9999,
+ "other_state": 99999
+}

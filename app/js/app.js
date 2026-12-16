@@ -1,0 +1,654 @@
+// Marginal Paw - page logic. Models: scorer.js (listing + pet check), photo.js (photo model). Apache-2.0.
+import { createScorer } from "./scorer.js";
+import { loadPhotoModel, preparePhoto, embedPhoto, photoThreads } from "./photo.js";
+import * as store from "./store.js";
+import { forecast, monthlyHistory } from "./forecast.js";
+import { thankYouPost, sponsorCard, canvasToBlobURL } from "./cards.js";
+import { facts, sponsorCaption, thankCaption } from "./captions.js";
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtRM = (v) => "RM " + (Math.round(v * 100) / 100).toLocaleString("en-MY", { maximumFractionDigits: 2 });
+const careDaysText = (rm, cost) => { const d = Math.floor(10 * rm / cost) / 10; return `${d} day${d === 1 ? "" : "s"}`; };  // round DOWN: never overclaim
+const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const fileSafe = (s) => String(s).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 40) || "pet";
+const MODELS = new URL("../models/", import.meta.url).href;
+const getJSON = (f) => fetch(MODELS + f).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); });
+
+let S = store.load();
+const real = () => S.mode === "real";
+const persist = () => { if (!store.save(S)) toast("This browser's storage is full: download a backup, then delete old campaigns."); };
+function toast(msg, ms = 3500) {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t);
+  setTimeout(() => t.remove(), ms);
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into Instagram, Facebook or WhatsApp."); }
+  catch { prompt("Copy this text:", text); }
+}
+
+// ---- models (small JSON files load at start; the 22.6 MB photo model only when the first photo is added) ----
+const labelsP = getJSON("labels.json");
+const calP = getJSON("calibration.json");
+const scorerP = Promise.all(["adoption_lgbm.json", "text_svd.json", "photo_heads.json", "adoption_meta.json", "pet_head.json"].map(getJSON)
+  .concat(fetch(MODELS + "pet_head.bin").then((r) => r.arrayBuffer())))
+  .then(([lgbm, text, heads, meta, petHead, petBin]) => createScorer({ lgbm, text, heads, meta, petHead, petBin }));
+scorerP.catch((e) => toast("Could not load the listing model: " + e.message, 8000));
+const pilotP = fetch(new URL("../pilot.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+
+// ---- saved pictures (IndexedDB). Old versions kept the cover inside localStorage: move it. ----
+const coverOf = (p) => (p.coverId && store.images.get(p.coverId)) || p.cover || null;
+const imagesP = store.loadImages()
+  .catch((e) => { console.warn(e); toast("This browser does not keep pictures (private window?). Photos and your QR will be lost when you close it.", 8000); })
+  .then(async () => {
+    let moved = false;
+    for (const p of S.pets) if (p.cover && !p.coverId) {
+      try { await store.putImage("cover:" + p.id, p.cover); p.coverId = "cover:" + p.id; delete p.cover; moved = true; } catch { /* keep inline */ }
+    }
+    if (moved) persist();
+  });
+
+// ---- mode banner ----
+function renderBanner() {
+  $("#banner").innerHTML = real()
+    ? 'Real pilot: the numbers here are the gifts <b>you</b> record. Everything stays in this browser, so download a backup every week (Shelter dashboard).'
+    : 'Demo: payments are <b>simulated</b>, no money moves. Everything you enter stays in this browser. <a href="#" id="go-real">Using it for real?</a>';
+  $("#banner").classList.toggle("real", real());
+  const go = $("#go-real"); if (go) go.onclick = (e) => { e.preventDefault(); showTab("dash"); $("#s-mode").focus(); };
+  $("#camp-lead").textContent = real()
+    ? "Your campaigns. Share the cards and captions. Donors pay you directly (your QR, bank or link); then you record the gift here."
+    : "What donors would see (demo). Each gift pays for food and care while a pet waits for a home.";
+  $("#rec-row").classList.toggle("hidden", !real());
+}
+
+// ---- tabs ----
+function showTab(name) {
+  $$("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  $$(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + name));
+  if (name === "campaigns") renderCampaigns();
+  if (name === "dash") renderDash();
+  scrollTo(0, 0);
+}
+$$("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+// ---- listing form ----
+let LABELS = null, typeTouched = false;
+const breedName = (id) => LABELS?.breeds.find((b) => b.id === id)?.name || "";
+function fillBreeds() {
+  const t = Number($("#f-type").value);
+  const common = t === 1 ? [307] : [266, 265, 264, 307];
+  const byId = new Map(LABELS.breeds.map((b) => [b.id, b]));
+  const rest = LABELS.breeds.filter((b) => b.type === t && !common.includes(b.id));
+  const opts = [...common.map((id) => byId.get(id)), ...rest, byId.get(LABELS.other_breed)].filter(Boolean)
+    .map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join("");
+  $("#f-breed1").innerHTML = opts;
+  $("#f-breed2").innerHTML = '<option value="0">None</option>' + opts;
+}
+labelsP.then((L) => {
+  LABELS = L;
+  fillBreeds();
+  const co = L.colors.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  $$("select.colors").forEach((s) => (s.innerHTML = (s.classList.contains("opt") ? '<option value="0">None</option>' : "") + co));
+  $("#f-state").innerHTML = L.states.map((s) => `<option value="${s.id}"${s.name === "Selangor" ? " selected" : ""}>${esc(s.name)}</option>`).join("");
+}).catch((e) => toast("Could not load the form lists: " + e.message, 8000));
+$("#f-type").addEventListener("change", () => { typeTouched = true; fillBreeds(); });
+
+function readForm() {
+  const f = Object.fromEntries(new FormData($("#pet-form")).entries());
+  const num = (k, lo, hi, d = 0) => { const v = Number(f[k]); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  return {
+    Type: num("Type", 1, 2, 1), Name: (f.Name || "").trim(), Age: Math.round(num("AgeNum", 0, 300) * Number(f.AgeUnit || 1)),
+    Gender: num("Gender", 1, 3, 1), Breed1: num("Breed1", 0, 9999), Breed2: num("Breed2", 0, 9999),
+    Color1: num("Color1", 0, 9), Color2: num("Color2", 0, 9), Color3: num("Color3", 0, 9),
+    MaturitySize: num("MaturitySize", 0, 4, 2), FurLength: num("FurLength", 0, 3, 1), Vaccinated: num("Vaccinated", 1, 3, 2),
+    Dewormed: num("Dewormed", 1, 3, 2), Sterilized: num("Sterilized", 1, 3, 2), Health: num("Health", 1, 3, 1),
+    Quantity: Math.round(num("Quantity", 1, 20, 1)), Fee: num("Fee", 0, 3000), State: num("State", 0, 99999),
+    VideoAmt: Math.round(num("VideoAmt", 0, 10)), Description: f.Description || "",
+  };
+}
+const infoOf = (pet) => ({ Type: pet.Type, Age: pet.Age, Gender: pet.Gender, breed: breedName(pet.Breed1), Quantity: pet.Quantity,
+  Vaccinated: pet.Vaccinated, Dewormed: pet.Dewormed, Sterilized: pet.Sterilized });
+
+// ---- photos ----
+const photos = [];  // { id, status, keep, thumb, bitmap, grey, emb, score, check, err, job }
+let queue = Promise.resolve(), lastStatus = "";
+function setModelStatus(html) { if (html !== lastStatus) { $("#model-status").innerHTML = html; lastStatus = html; } }
+function ensureModel() {
+  loadPhotoModel((frac, bytes, cached) => setModelStatus(cached ? "Loading the photo model saved on this device..."
+    : `Downloading the photo model once (${(bytes / 1e6).toFixed(0)} of ~23 MB). Next time it opens instantly.<div class="progress"><i style="width:${Math.round(frac * 100)}%"></i></div>`))
+    .then(() => setModelStatus(`Photo model ready. It runs on this device (${photoThreads()} thread${photoThreads() > 1 ? "s" : ""}); your photos are not uploaded.`))
+    .catch((e) => {
+      setModelStatus(`<span class="warn">Could not load the photo model (${esc(e.message)}). You can still check the listing without photos.</span> <button class="btn small" id="retry-model" type="button">Try again</button>`);
+      $("#retry-model").onclick = ensureModel;
+    });
+}
+async function processPhoto(p, file) {
+  try {
+    const prep = await preparePhoto(file);
+    Object.assign(p, { thumb: prep.thumb, bitmap: prep.bitmap, grey: prep.greySpread, status: "checking" });
+    renderPhotos();
+    const emb = await embedPhoto(prep.x), sc = await scorerP;
+    p.emb = emb; p.score = sc.photoScore(emb); p.check = sc.petCheck(emb, p.grey);
+    if (p.check.looksLikePet) p.status = "done"; else { p.status = "ask"; p.keep = false; }
+    maybePrefillType();
+  } catch (e) {
+    p.status = "error"; p.keep = false;
+    p.err = p.thumb ? "The photo model could not read this photo." : "Could not open this file as a photo (iPhone HEIC? Save it as JPEG).";
+    console.warn(e);
+  }
+  renderPhotos();
+}
+function addFiles(files) {
+  const list = [...files].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name));
+  if (!list.length) { toast("Please choose photo files."); return; }
+  const room = 12 - photos.length;
+  if (room <= 0) { toast("Up to 12 photos per pet."); return; }
+  if (list.length > room) toast(`Added the first ${room} (max 12 photos).`);
+  ensureModel();
+  for (const f of list.slice(0, room)) {
+    const p = { id: store.uid(), status: "reading", keep: true };
+    photos.push(p);
+    if (f.size > 25e6) { Object.assign(p, { status: "error", keep: false, err: "Larger than 25 MB." }); continue; }
+    p.job = queue = queue.then(() => processPhoto(p, f));  // one photo at a time: phones have little memory
+  }
+  renderPhotos();
+}
+$("#photo-input").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+const drop = $("#drop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+
+function maybePrefillType() {
+  if (typeTouched) return;
+  const p = photos.find((x) => x.keep && x.check && x.check.kind !== "unsure");
+  if (!p) return;
+  const v = p.check.kind === "dog" ? "1" : "2";
+  if ($("#f-type").value !== v) { $("#f-type").value = v; if (LABELS) fillBreeds(); }
+  $("#form-note").textContent = `"${p.check.kind === "dog" ? "Dog" : "Cat"}" was guessed from the photo. Change it if wrong.`;
+}
+const keptPhotos = () => photos.filter((p) => p.keep && p.emb);
+function renderPhotos() {
+  const kept = keptPhotos();
+  const order = [...kept].sort((a, b) => b.score - a.score);
+  const rank = new Map(order.map((p, i) => [p.id, i + 1]));
+  const lo = order.length ? order[order.length - 1].score : 0, hi = order.length ? order[0].score : 1;
+  const cover = kept[0], best = order[0];
+  $("#photo-grid").innerHTML = photos.map((p) => {
+    const img = p.thumb ? `<img src="${p.thumb}" alt="">` : '<div style="aspect-ratio:1;background:var(--soft)"></div>';
+    let info = "";
+    if (p.status === "reading" || p.status === "checking") info = `<span class="muted">${p.status === "reading" ? "Opening..." : "Checking..."}</span>`;
+    else if (p.status === "error") info = `<span class="warn">⚠ ${esc(p.err)}</span><br><button class="btn small" data-act="remove" type="button">Remove</button>`;
+    else if (p.status === "ask" && !p.keep) info = `<span class="warn">⚠ ${p.check.blank ? "This photo looks blank or too dark." : "We could not see a cat or dog."}</span>
+      <div class="row"><button class="btn small" data-act="keep" type="button">Keep anyway</button><button class="btn small" data-act="remove" type="button">Remove</button></div>`;
+    else {
+      const w = hi > lo ? 15 + 85 * (p.score - lo) / (hi - lo) : 100;
+      const kind = p.check.kind === "unsure" ? "a pet" : `a ${p.check.kind}`;
+      info = `<span class="${p.check.looksLikePet ? "ok" : "warn"}">${p.check.looksLikePet ? "✓ Looks like " + kind : "Kept by you"}</span>
+        <div class="bar" title="Predicted appeal (1-100): ${p.score.toFixed(0)}, usually within about 13 points"><i style="width:${w}%"></i></div>
+        <span class="muted">Appeal rank ${rank.get(p.id)} of ${kept.length}</span>
+        <div class="row">${p === cover ? "" : '<button class="btn small" data-act="cover" type="button">Make cover</button>'}<button class="btn small" data-act="remove" type="button">Remove</button></div>`;
+    }
+    const tag = p === cover && kept.length ? '<span class="tag">Cover</span>' : "";
+    const star = p === best && kept.length > 1 ? ' <b title="Our pick for the cover">★ best</b>' : "";
+    return `<div class="ph ${p === cover ? "cover" : ""} ${p.status === "ask" && !p.keep ? "flagged" : ""}" data-id="${p.id}">${tag}${img}<div class="info">${info}${star}</div></div>`;
+  }).join("");
+  if (kept.length > 1 && best !== cover) $("#photo-grid").insertAdjacentHTML("beforeend",
+    '<p class="small wide" style="grid-column:1/-1">★ marks the photo our model expects people to like most. Consider making it the cover.</p>');
+}
+$("#photo-grid").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const i = photos.findIndex((p) => p.id === b.closest(".ph").dataset.id); if (i < 0) return;
+  const act = b.dataset.act;
+  if (act === "remove") { photos[i].bitmap?.close?.(); photos.splice(i, 1); }
+  if (act === "keep") photos[i].keep = true;
+  if (act === "cover") photos.unshift(photos.splice(i, 1)[0]);
+  renderPhotos();
+});
+
+// ---- check the listing ----
+let lastCheck = null;
+const pctOf = (raw, cal) => { let k = 0; while (k < cal.percentiles.length && cal.percentiles[k] <= raw) k++; return Math.max(0, Math.min(100, k - 1)); };
+const tenthOf = (raw, cal) => { let b = 0; while (b < 9 && raw >= cal.tenth_edges[b + 1]) b++; return cal.tenths[b]; };
+const patternOf = (cal, key, label) => cal.patterns[key].find((x) => x.label === label);
+
+$("#pet-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = $("#check-btn"); btn.disabled = true; $("#form-note").textContent = "Checking...";
+  try {
+    await Promise.allSettled(photos.map((p) => p.job));
+    const [sc, cal] = await Promise.all([scorerP, calP]);
+    const pet = readForm(), kept = keptPhotos();
+    pet.PhotoAmt = kept.length;
+    const res = sc.scorePet(pet, kept.map((p) => p.emb));
+    let whatIf = null;
+    if (kept.length > 1) {
+      const best = kept.reduce((a, b) => (b.score > a.score ? b : a));
+      if (best !== kept[0]) whatIf = { photo: best, res: sc.scorePet(pet, [best, ...kept.filter((p) => p !== best)].map((p) => p.emb)) };
+    }
+    lastCheck = { pet, res, kept, pct: pctOf(res.raw, cal) };
+    renderResult(pet, res, kept, whatIf, cal);
+    $("#form-note").textContent = "";
+  } catch (e) { console.error(e); $("#form-note").textContent = "Something went wrong: " + e.message; }
+  finally { btn.disabled = false; }
+});
+
+function renderResult(pet, res, kept, whatIf, cal) {
+  const p = pctOf(res.raw, cal), t = tenthOf(res.raw, cal), name = esc(pet.Name || "This pet");
+  const tips = [];
+  const ph = (l) => patternOf(cal, "photos", l).waited_100_days_pct;
+  if (kept.length === 0) tips.push(`Add photos: past listings with no photos waited 100+ days ${ph("0")}% of the time, with 3-5 photos ${ph("3-5")}%.`);
+  else if (kept.length < 3) tips.push(`Add a few more photos: ${ph("1-2")}% of past listings with 1-2 photos waited 100+ days, ${ph("3-5")}% with 3-5, ${ph("6+")}% with 6 or more.`);
+  const words = pet.Description.split(/\s+/).filter(Boolean).length;
+  const dw = (l) => patternOf(cal, "description_words", l).waited_100_days_pct;
+  if (words < 20) tips.push(`Write a little more about ${name}: listings under 20 words waited 100+ days ${dw("under 20")}% of the time, 60-149 words ${dw("60-149")}%.`);
+  if (!pet.Name) tips.push(`Give a name: listings without one waited 100+ days ${patternOf(cal, "name", "no name").waited_100_days_pct}% of the time, with a name ${patternOf(cal, "name", "has a name").waited_100_days_pct}%.`);
+  let whatIfHtml = "";
+  if (whatIf) {
+    const p2 = pctOf(whatIf.res.raw, cal);
+    whatIfHtml = p - p2 >= 3
+      ? `<p>📷 Using your ★ best photo as the cover would move this listing from ${p}% to <b>${p2}%</b> on the scale above (model estimate).
+         <button class="btn small" id="use-best" type="button">Make it the cover</button></p>`
+      : `<p class="small muted">📷 Swapping the cover to your ★ best photo barely changes this score (${p}% to ${p2}%). Pick the photo you like best.</p>`;
+  }
+  $("#result").innerHTML = `
+    <h2>Result for ${name}</h2>
+    <p>${res.needsHelp ? '<span class="badge help">Needs a boost</span>' : '<span class="badge calm">No boost flag</span>'}
+      &nbsp;More likely to wait than <b>${p}%</b> of past listings.</p>
+    <div class="gauge"><b style="left:calc(${p}% - 2px)"></b><span style="left:0">likely quick</span><span style="right:0">likely long wait</span></div>
+    <p>Of past listings that scored like this one, <b>${t.waited_100_days_pct}%</b> were still waiting after 100 days and
+      <b>${t.adopted_within_month_pct}%</b> found a home within a month.</p>
+    ${res.needsHelp ? `<p>This is the group where sponsorship helps most: start a campaign now, before the wait gets long.</p>` : ""}
+    ${pet.Age <= 3 && !res.needsHelp ? `<p class="small warn">Kittens and puppies usually go fast, so the check rarely flags them, but it misses many young ones who do end up waiting. No flag does not mean safe.</p>` : ""}
+    ${whatIfHtml}
+    ${tips.length ? `<h3>Ideas from 14,993 past listings</h3><ul class="tips">${tips.map((x) => `<li>${x}</li>`).join("")}</ul>
+      <p class="small muted">Patterns in past listings, not promises.</p>` : ""}
+    <p class="row"><button class="${res.needsHelp ? "primary" : "btn"}" id="start-camp" type="button">Start a sponsor campaign for ${name}</button>
+      <button class="btn" id="next-pet" type="button">Clear for the next pet</button></p>`;
+  $("#result").classList.remove("hidden");
+  $("#result").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#start-camp").onclick = startCampaign;
+  $("#next-pet").onclick = clearForm;
+  if ($("#use-best")) $("#use-best").onclick = () => { photos.unshift(photos.splice(photos.indexOf(whatIf.photo), 1)[0]); renderPhotos(); $("#check-btn").click(); };
+}
+function clearForm() {
+  $("#pet-form").reset(); photos.forEach((p) => p.bitmap?.close?.()); photos.length = 0; renderPhotos();
+  typeTouched = false; if (LABELS) fillBreeds(); $("#result").classList.add("hidden"); $("#form-note").textContent = ""; scrollTo(0, 0);
+}
+function bitmapToDataURL(bmp, maxW, type = "image/jpeg", q = 0.85) {
+  const w = Math.min(maxW, bmp.width), h = Math.round(w * bmp.height / bmp.width);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, w, h);
+  return c.toDataURL(type, q);
+}
+async function startCampaign() {
+  const { pet, res, kept, pct } = lastCheck;
+  const id = store.uid(), info = infoOf(pet);
+  let coverId = null;
+  if (kept[0]?.bitmap) {
+    coverId = "cover:" + id;
+    try { await store.putImage(coverId, bitmapToDataURL(kept[0].bitmap, 1080)); }
+    catch { toast("Could not save the photo in this browser; it will be gone after you close the page.", 6000); }
+  }
+  S.pets.unshift({ id, name: pet.Name || "Unnamed friend", type: pet.Type, info, facts: facts(info), needsHelp: res.needsHelp,
+    riskPct: pct, createdAt: Date.now(), adopted: false, goalDays: 30, coverId });
+  persist(); openId = id; showTab("campaigns");
+}
+
+// ---- campaigns ----
+let openId = null, giftPet = null;
+const petGifts = (id) => store.counted(S).filter((g) => g.petId === id);
+const howInfo = () => ({ qr: real() && store.images.has("qr"), payLink: S.shelter.payLink, payText: S.shelter.payText, handle: S.shelter.handle,
+  shelter: S.shelter.name });
+function renderCampaigns() {
+  $("#no-campaigns").classList.toggle("hidden", S.pets.length > 0);
+  $("#campaign-list").innerHTML = S.pets.map((p) => {
+    const raised = petGifts(p.id).reduce((a, g) => a + g.amount, 0), c = coverOf(p);
+    return `<button class="camp-item${p.id === openId ? " on" : ""}" data-id="${p.id}" type="button">${c ? `<img src="${c}" alt="">` : '<img alt="">'}
+      <div><b>${esc(p.name)}</b><br><span class="small muted">${p.adopted ? "Adopted 🎉" : raised ? fmtRM(raised) + " raised" : "New campaign"}</span></div></button>`;
+  }).join("");
+  const p = S.pets.find((x) => x.id === openId);
+  $("#campaign-view").innerHTML = p ? campaignHTML(p) : "";
+}
+function howToGiveHTML(nm) {
+  const qr = store.images.get("qr"), sh = S.shelter;
+  if (!qr && !sh.payLink && !sh.payText)
+    return '<p class="small warn">Add your DuitNow QR, payment link or bank details in the Shelter dashboard, so your cards and captions tell donors how to give.</p>';
+  return `<div class="howto">${qr ? `<img class="qr" src="${qr}" alt="Payment QR code">` : ""}<div><b>How donors give</b>
+    ${sh.payLink ? `<p><a href="${esc(sh.payLink)}" target="_blank" rel="noopener noreferrer">${esc(sh.payLink)}</a></p>` : ""}
+    ${sh.payText ? `<p>${esc(sh.payText)}</p>` : ""}
+    <p class="small muted">Payment reference: "${nm}". The money goes straight to you; record each gift when it arrives.</p></div></div>`;
+}
+function giftRows(list, withPet) {
+  if (!list.length) return '<p class="small muted">No gifts recorded yet.</p>';
+  return `<table class="mini"><tr><th>Date</th>${withPet ? "<th>Pet</th>" : ""}<th>Amount</th><th>How</th><th>Name shown</th><th></th></tr>
+    ${list.map((g) => `<tr><td>${new Date(g.at).toLocaleDateString()}</td>${withPet ? `<td>${esc(petLabel(g))}</td>` : ""}<td>${fmtRM(g.amount)}</td>
+      <td>${esc(g.channel || (g.simulated ? "demo" : "-"))}</td><td>${esc(g.name || "-")}</td>
+      <td><button class="btn small" data-delgift="${g.id}" type="button">Delete</button></td></tr>`).join("")}</table>`;
+}
+const petLabel = (g) => (g.petId === "general" ? "General fund" : S.pets.find((p) => p.id === g.petId)?.name || g.petName || "(deleted)");
+function campaignHTML(p) {
+  const cost = Number(S.shelter.costPerDay) || 0, raised = petGifts(p.id).reduce((a, g) => a + g.amount, 0);
+  const goal = cost ? p.goalDays * cost : 0, pctDone = goal ? Math.min(100, 100 * raised / goal) : 0;
+  const nm = esc(p.name), c = coverOf(p), lang = S.shelter.lang || "en";
+  const why = p.needsHelp ? `Pets like ${nm} often wait longer for a home. Your gift pays for food and care while ${nm} waits.`
+    : `Your gift pays for food and care until ${nm} finds a home.`;
+  const items = cost ? [5, 10, 20].map((rm) => `<li>RM ${rm} = ${careDaysText(rm, cost)} of food &amp; care</li>`).join("") : "";
+  const giving = real() ? howToGiveHTML(nm)
+    : `<div class="gifts">${[5, 10, 20].map((a) => `<button class="primary" data-gift="${a}" type="button">Give RM ${a}</button>`).join("")}
+       <button class="btn" data-gift="0" type="button">Other amount</button></div>`;
+  return `<div class="card">
+    ${c ? `<img class="hero" src="${c}" alt="${nm}">` : ""}
+    <h2 style="font-size:1.5rem;margin-top:.6em">${nm}</h2>
+    <p class="muted">${esc(p.info ? facts(p.info) : p.facts)}</p>
+    ${p.adopted ? `<p><b>🎉 ${nm} has been adopted!</b> Thank you. Gifts now go to the next pet's care.</p>` : `
+    <p>${why}</p>
+    ${goal ? `<div class="progress" style="height:12px"><i style="width:${pctDone}%"></i></div>
+      <p class="small">${fmtRM(raised)} of ${fmtRM(goal)} · ${Math.floor(raised / cost)} of ${p.goalDays} days of care${pctDone >= 100 ? " · goal reached! Extra gifts go to the next pet's care." : ""}</p>`
+      : `<p class="small">${fmtRM(raised)} raised so far.</p>`}
+    ${items ? `<ul class="small">${items}</ul>` : ""}
+    ${giving}`}
+    <details style="margin-top:1rem" ${real() ? "open" : ""}><summary><b>Shelter tools</b></summary>
+      <p class="row small"><label><input type="checkbox" data-adopted ${p.adopted ? "checked" : ""}> Mark as adopted</label>
+        <label>Goal: <input type="number" min="1" max="365" value="${p.goalDays}" data-goal style="width:4.5em"> days of care</label></p>
+      ${cost ? "" : '<p class="small warn">Set your cost per day in the dashboard to show goals and "days of care".</p>'}
+      <h3>Pictures to post</h3>
+      <p class="row"><select data-lang aria-label="Language of the picture"><option value="en"${lang === "en" ? " selected" : ""}>English</option><option value="ms"${lang === "ms" ? " selected" : ""}>Bahasa Malaysia</option></select>
+        <button class="btn small" data-card="story" type="button">Story card (9:16)</button>
+        <button class="btn small" data-card="feed" type="button">Feed post (4:5)</button></p>
+      ${real() ? "" : '<p class="small muted">Demo cards carry a DEMO stamp. In real pilot mode your payment QR is printed on the card instead.</p>'}
+      <div data-card-out></div>
+      <h3>Captions</h3>
+      <p><button class="btn small" data-captions type="button">Write captions (English + Bahasa Malaysia)</button></p>
+      <div data-cap-out></div>
+      ${real() ? `<h3>Gifts for ${nm}</h3><p><button class="primary small" data-record type="button">Record a gift for ${nm}</button></p>
+        ${giftRows(S.gifts.filter((g) => g.petId === p.id && !g.simulated).sort((a, b) => b.at - a.at), false)}` : ""}
+      <p class="row" style="margin-top:1rem"><button class="btn small" data-delete type="button">Delete campaign</button></p>
+    </details></div>`;
+}
+$("#campaign-list").addEventListener("click", (e) => {
+  const b = e.target.closest(".camp-item"); if (!b) return;
+  openId = b.dataset.id; renderCampaigns(); $("#campaign-view").scrollIntoView({ behavior: "smooth" });
+});
+$("#campaign-view").addEventListener("click", async (e) => {
+  const p = S.pets.find((x) => x.id === openId); if (!p) return;
+  const view = $("#campaign-view"), cost = Number(S.shelter.costPerDay) || 0;
+  const g = e.target.closest("[data-gift]");
+  if (g) return openGift(p.id, Number(g.dataset.gift) || "");
+  if (e.target.closest("[data-record]")) return openRecord(p.id);
+  if (e.target.closest("[data-delete]")) {
+    if (!confirm(`Delete the campaign for ${p.name}? Its gifts stay in your records.`)) return;
+    if (p.coverId) store.delImage(p.coverId).catch(() => {});
+    S.pets = S.pets.filter((x) => x !== p); openId = null; persist(); renderCampaigns(); return;
+  }
+  const cardBtn = e.target.closest("[data-card]");
+  if (cardBtn) {
+    const fmt = cardBtn.dataset.card, lang = $("[data-lang]", view).value;
+    const c = await sponsorCard({ pet: { name: p.name, factsText: p.info ? facts(p.info, lang) : p.facts }, coverSrc: coverOf(p),
+      qrSrc: real() ? store.images.get("qr") || null : null, shelter: { name: S.shelter.name, handle: S.shelter.handle },
+      costPerDay: cost, simulated: !real(), format: fmt, lang });
+    const url = await canvasToBlobURL(c);
+    $("[data-card-out]", view).innerHTML = `<img class="preview" style="max-width:${fmt === "story" ? 240 : 300}px" src="${url}" alt="Sponsor card">
+      <br><a class="btn small" download="sponsor-${fileSafe(p.name)}-${fmt}-${lang}.png" href="${url}">Download picture</a>
+      ${real() && store.images.has("qr") ? '<span class="small muted"> Test-scan the QR on the downloaded picture before you post it.</span>' : ""}`;
+  }
+  if (e.target.closest("[data-captions]")) {
+    const how = howInfo();
+    $("[data-cap-out]", view).innerHTML = ["en", "ms"].map((lang) => `<div class="cap"><label class="f">${lang === "en" ? "English" : "Bahasa Malaysia (please check the wording)"}
+      <textarea rows="11">${esc(sponsorCaption({ pet: p, how, cost, lang }))}</textarea></label>
+      <button class="btn small" data-copy type="button">Copy</button></div>`).join("");
+  }
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-copy]"); if (b) copyText(b.closest(".cap").querySelector("textarea").value);
+  const d = e.target.closest("[data-delgift]");
+  if (d) {
+    const gift = S.gifts.find((x) => x.id === d.dataset.delgift); if (!gift) return;
+    if (!confirm(`Delete this gift of ${fmtRM(gift.amount)} (${new Date(gift.at).toLocaleDateString()})?`)) return;
+    S.gifts = S.gifts.filter((x) => x !== gift); persist(); refresh();
+  }
+});
+$("#campaign-view").addEventListener("change", (e) => {
+  const p = S.pets.find((x) => x.id === openId); if (!p) return;
+  if (e.target.matches("[data-adopted]")) { p.adopted = e.target.checked; p.adoptedAt = p.adopted ? Date.now() : null; }
+  else if (e.target.matches("[data-goal]")) p.goalDays = Math.max(1, Math.min(365, Number(e.target.value) || 30));
+  else return;
+  persist(); renderCampaigns();
+});
+const refresh = () => { renderBanner(); if ($("#tab-campaigns").classList.contains("on")) renderCampaigns(); if ($("#tab-dash").classList.contains("on")) renderDash(); };
+
+// ---- demo gift dialog (simulated payment) ----
+function openGift(petId, amount) {
+  giftPet = petId;
+  $("#gd-title").textContent = "Give to " + (S.pets.find((p) => p.id === petId)?.name || "this pet");
+  $("#gd-amount").value = amount; $("#gd-show").checked = false; $("#gd-name").value = ""; $("#gd-err").textContent = "";
+  $("#gd-name-wrap").classList.add("hidden");
+  $("#gift-dialog").showModal();
+}
+$("#gd-show").addEventListener("change", (e) => $("#gd-name-wrap").classList.toggle("hidden", !e.target.checked));
+$("#gift-form").addEventListener("submit", (e) => {
+  if (e.submitter?.value !== "ok") return;
+  e.preventDefault();
+  const amount = Math.round(Number($("#gd-amount").value) * 100) / 100;
+  let name = null;
+  if ($("#gd-show").checked) {
+    const c = store.cleanName($("#gd-name").value);
+    if (!c.ok) { $("#gd-err").textContent = "Sorry: " + c.why + "."; return; }
+    if (!c.name) { $("#gd-err").textContent = "Type a name, or untick the box to give quietly."; return; }
+    name = c.name;
+  }
+  const gift = { id: store.uid(), petId: giftPet, petName: S.pets.find((p) => p.id === giftPet)?.name, amount, at: Date.now(), name, simulated: true };
+  const chk = store.checkGift(S, gift);
+  if (!chk.allowed) { $("#gd-err").textContent = chk.reason; return; }
+  gift.status = chk.review ? "review" : "ok"; gift.reviewReason = chk.reason || null;
+  gift.donorKey = name ? "n:" + name.toLowerCase() : "a:" + gift.id;
+  S.gifts.push(gift); persist(); $("#gift-dialog").close();
+  toast(chk.review ? `Thank you! The shelter will check this gift first (${chk.reason}).` : "Thank you! (Simulated: no money moved.)");
+  renderCampaigns();
+});
+
+// ---- record a real gift (real pilot mode) ----
+function openRecord(petId) {
+  $("#rc-pet").innerHTML = '<option value="general">General fund (no specific pet)</option>' +
+    S.pets.map((p) => `<option value="${p.id}">${esc(p.name)}${p.adopted ? " (adopted)" : ""}</option>`).join("");
+  $("#rc-pet").value = petId || "general";
+  $("#rc-amount").value = ""; $("#rc-date").value = todayISO(); $("#rc-date").max = todayISO();
+  $("#rc-show").checked = false; $("#rc-name").value = ""; $("#rc-note").value = ""; $("#rc-err").textContent = "";
+  $("#rc-name-wrap").classList.add("hidden");
+  $("#rec-dialog").showModal();
+}
+$("#rc-show").addEventListener("change", (e) => $("#rc-name-wrap").classList.toggle("hidden", !e.target.checked));
+$("#rec-open").addEventListener("click", () => openRecord(null));
+$("#rec-form").addEventListener("submit", (e) => {
+  if (e.submitter?.value !== "ok") return;
+  e.preventDefault();
+  const err = (m) => { $("#rc-err").textContent = m; };
+  const amount = Math.round(Number($("#rc-amount").value) * 100) / 100;
+  if (!(amount > 0) || amount > 100000) return err("Amount must be between RM 0.01 and RM 100,000.");
+  const day = $("#rc-date").value, at = day ? new Date(day + "T12:00:00").getTime() : NaN;
+  if (!Number.isFinite(at)) return err("Please pick the date the gift arrived.");
+  if (day > todayISO()) return err("The date cannot be in the future.");
+  let name = null;
+  if ($("#rc-show").checked) {
+    const c = store.cleanName($("#rc-name").value);
+    if (!c.ok) return err("Name: " + c.why + ".");
+    if (!c.name) return err("Type the name the donor agreed to, or untick the box.");
+    name = c.name;
+  }
+  const petId = $("#rc-pet").value, id = store.uid();
+  S.gifts.push({ id, petId, petName: petId === "general" ? "General fund" : S.pets.find((p) => p.id === petId)?.name, amount, at, name,
+    simulated: false, status: "ok", channel: $("#rc-channel").value, note: $("#rc-note").value.trim().slice(0, 120),
+    donorKey: name ? "n:" + name.toLowerCase() : "a:" + id, recordedAt: Date.now() });
+  persist(); $("#rec-dialog").close(); toast(`Saved: ${fmtRM(amount)} for ${petLabel(S.gifts.at(-1))}.`); refresh();
+});
+
+// ---- dashboard ----
+async function renderDash() {
+  const sh = S.shelter;
+  $("#s-mode").value = S.mode; $("#s-name").value = sh.name || ""; $("#s-cost").value = sh.costPerDay ?? "";
+  $("#s-handle").value = sh.handle || ""; $("#s-link").value = sh.payLink || ""; $("#s-paytext").value = sh.payText || "";
+  $("#s-lang").value = sh.lang || "en"; $("#ty-lang").value = sh.lang || "en";
+  $$(".real-only").forEach((el) => el.classList.toggle("hidden", !real()));
+  await imagesP;
+  const qr = store.images.get("qr");
+  $("#qr-preview").innerHTML = qr ? `<img class="qr" src="${qr}" alt="Your payment QR"> <button class="btn small" id="qr-remove" type="button">Remove QR</button>` : "";
+  if ($("#qr-remove")) $("#qr-remove").onclick = async () => { await store.delImage("qr").catch(() => {}); renderDash(); };
+  const m = store.impact(S);
+  $("#impact").innerHTML = `<div><b>${fmtRM(m.money)}</b>${real() ? "raised (gifts you recorded)" : "raised (simulated)"}</div>
+    <div><b>${m.careDays == null ? "-" : Math.floor(m.careDays)}</b>${m.careDays == null ? "days of care (set cost per day)" : "days of food &amp; care funded"}</div>
+    <div><b>${m.petsSponsored}</b>pets sponsored</div><div><b>${m.sponsoredAdopted}</b>sponsored pets marked adopted</div>
+    <div><b>${m.gifts}</b>gifts from ${m.donors} donor${m.donors === 1 ? "" : "s"}</div>`;
+  $("#impact-note").textContent = real()
+    ? "Counts only gifts you recorded in real pilot mode, starting from 0. \"Adopted\" is what you mark; we do not claim the campaign caused it."
+    : "Counts only entries made here, starting from 0. Gifts are simulated in this demo. \"Adopted\" is what you mark; we do not claim the campaign caused it.";
+  const held = S.gifts.filter((g) => g.status === "review");
+  $("#held").innerHTML = held.length ? `<h3>Held for your check (${held.length})</h3><table class="mini"><tr><th>When</th><th>Pet</th><th>Amount</th><th>Why held</th><th></th></tr>
+    ${held.map((g) => `<tr><td>${new Date(g.at).toLocaleString()}</td><td>${esc(petLabel(g))}</td><td>${fmtRM(g.amount)}</td>
+      <td>${esc(g.reviewReason)}</td><td><button class="btn small" data-ok="${g.id}" type="button">Count it</button> <button class="btn small" data-no="${g.id}" type="button">Reject</button></td></tr>`).join("")}</table>` : "";
+  $("#recent-gifts").innerHTML = real() ? `<h3>Recorded gifts</h3>${giftRows(S.gifts.filter((g) => !g.simulated).sort((a, b) => b.at - a.at).slice(0, 30), true)}` : "";
+  const fresh = S.pets.filter((p) => Date.now() - p.createdAt < 31 * 864e5);
+  if (!$("#fc-listings").dataset.touched && fresh.length >= 3) $("#fc-listings").value = fresh.length;
+  if (!$("#fc-flag").dataset.touched && S.pets.length >= 5) $("#fc-flag").value = Math.round(100 * S.pets.filter((p) => p.needsHelp).length / S.pets.length);
+  const hist = monthlyHistory(store.counted(S));
+  $("#fc-own").disabled = hist.length < 2; if (hist.length < 2) $("#fc-own").checked = false;
+  const days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
+  $("#backup-note").innerHTML = days == null ? (S.pets.length || S.gifts.length ? '<span class="warn">No backup yet.</span>' : "")
+    : `Last backup: ${days === 0 ? "today" : days + " day" + (days === 1 ? "" : "s") + " ago"}${days >= 7 && real() ? ' <span class="warn">(time for a new one)</span>' : ""}.`;
+}
+$("#s-mode").addEventListener("change", (e) => {
+  const want = e.target.value;
+  if (want === "real") {
+    const demoGifts = S.gifts.filter((g) => g.simulated).length;
+    if (!confirm("Switch to real pilot mode?\n\nYou will record the gifts that really reach your QR, bank or link." +
+      (demoGifts ? `\nThe ${demoGifts} simulated demo gift${demoGifts === 1 ? "" : "s"} will be deleted so your numbers start from 0.` : "") +
+      "\nYour pets and campaigns are kept.")) { e.target.value = S.mode; return; }
+    S.gifts = S.gifts.filter((g) => !g.simulated);
+    navigator.storage?.persist?.().catch(() => {});  // ask the browser not to clear this site's data
+  } else if (!confirm("Back to demo mode?\n\nYour recorded gifts are kept. The give buttons will make simulated gifts again.")) { e.target.value = S.mode; return; }
+  S.mode = want; persist(); renderBanner(); renderDash();
+});
+$("#s-name").addEventListener("change", (e) => { S.shelter.name = e.target.value.trim().slice(0, 60); persist(); });
+$("#s-cost").addEventListener("change", (e) => { const v = Number(e.target.value); S.shelter.costPerDay = v > 0 ? v : null; persist(); renderDash(); });
+$("#s-handle").addEventListener("change", (e) => { S.shelter.handle = store.cleanHandle(e.target.value); e.target.value = S.shelter.handle; persist(); });
+$("#s-link").addEventListener("change", (e) => {
+  const u = store.cleanUrl(e.target.value);
+  if (u === null) { toast("That does not look like a web link (it should start with https://)."); return; }
+  S.shelter.payLink = u; e.target.value = u; persist();
+});
+$("#s-paytext").addEventListener("change", (e) => { S.shelter.payText = e.target.value.trim().slice(0, 120); persist(); });
+$("#s-lang").addEventListener("change", (e) => { S.shelter.lang = e.target.value === "ms" ? "ms" : "en"; persist(); });
+$("#s-qr").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    await store.putImage("qr", bitmapToDataURL(bmp, 800, "image/png")); bmp.close?.();
+    toast("QR saved. It will be printed on your sponsor cards.");
+  } catch (err) { console.warn(err); toast("Could not read that picture. Try a PNG or JPEG of your QR.", 6000); }
+  renderDash();
+});
+$("#held").addEventListener("click", (e) => {
+  const id = e.target.dataset.ok || e.target.dataset.no; if (!id) return;
+  const g = S.gifts.find((x) => x.id === id); if (!g) return;
+  g.status = e.target.dataset.ok ? "ok" : "rejected"; persist(); renderDash();
+});
+$$("#fc-form input").forEach((i) => i.addEventListener("input", () => (i.dataset.touched = "1")));
+
+$("#ty-make").addEventListener("click", async () => {
+  const days = Number($("#ty-period").value), since = days ? Date.now() - days * 864e5 : 0, lang = $("#ty-lang").value;
+  const period = days === 7 ? "week" : days === 31 ? "month" : "all";
+  const ok = store.counted(S), inPeriod = ok.filter((g) => g.at >= since);
+  if (!inPeriod.length) { $("#ty-out").innerHTML = '<p class="muted">No counted gifts in this period yet.</p>'; return; }
+  const donors = new Map();
+  for (const g of ok) {
+    const d = donors.get(g.donorKey) || { name: g.name, count: 0, months: new Set() };
+    d.count++; d.months.add(new Date(g.at).toISOString().slice(0, 7)); donors.set(g.donorKey, d);
+  }
+  const groups = { guardians: [], club: [], friends: [], anonymous: 0 };
+  for (const k of new Set(inPeriod.map((g) => g.donorKey))) {
+    const d = donors.get(k);
+    if (!d.name) groups.anonymous++;
+    else (d.months.size >= 3 ? groups.guardians : d.count >= 2 ? groups.club : groups.friends).push(d.name);
+  }
+  const cost = Number(S.shelter.costPerDay) || 0, money = inPeriod.reduce((a, g) => a + g.amount, 0);
+  const careDays = cost ? money / cost : null, pets = new Set(inPeriod.map((g) => g.petId).filter((id) => id !== "general")).size;
+  const c = await thankYouPost({ shelter: S.shelter.name, handle: S.shelter.handle, period, groups, careDays, pets,
+    simulated: inPeriod.some((g) => g.simulated), qrSrc: real() ? store.images.get("qr") || null : null, lang });
+  const url = await canvasToBlobURL(c), how = howInfo();
+  $("#ty-out").innerHTML = `<img class="preview" style="max-width:360px" src="${url}" alt="Thank-you post"><br>
+    <a class="btn small" download="thank-you-${period}-${lang}.png" href="${url}">Download picture</a>
+    ${["en", "ms"].map((l) => `<div class="cap"><label class="f">Caption, ${l === "en" ? "English" : "Bahasa Malaysia (please check the wording)"}
+      <textarea rows="8">${esc(thankCaption({ shelter: S.shelter.name, period, careDays, pets, how, lang: l }))}</textarea></label>
+      <button class="btn small" data-copy type="button">Copy</button></div>`).join("")}`;
+});
+
+function chartSVG(curve, need) {
+  const W = 600, H = 240, P = 20, TOP = 46, max = Math.max(need || 0, ...curve.map((c) => c.p90)) * 1.05 || 1;
+  const x = (i) => P + (W - P - 20) * (i + 0.5) / curve.length, y = (v) => H - 25 - (H - 25 - TOP) * v / max;
+  const band = curve.map((c, i) => `${x(i)},${y(c.p90)}`).join(" ") + " " + [...curve].reverse().map((c, i) => `${x(curve.length - 1 - i)},${y(c.p10)}`).join(" ");
+  const line = curve.map((c, i) => `${x(i)},${y(c.p50)}`).join(" ");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Money raised over the next ${curve.length} months">
+    <polygon points="${band}" fill="#f6c9b6"/><polyline points="${line}" fill="none" stroke="#e4572e" stroke-width="3"/>
+    ${need ? `<line x1="${P}" x2="${W - 10}" y1="${y(need)}" y2="${y(need)}" stroke="#1d2b36" stroke-dasharray="6 5"/><text x="${P + 4}" y="${y(need) - 6}" font-size="13">care needed ${fmtRM(need)}</text>` : ""}
+    ${curve.map((c, i) => `<text x="${x(i)}" y="${H - 6}" font-size="12" text-anchor="middle">${i + 1}</text>`).join("")}
+    <text x="${P}" y="14" font-size="12" fill="#5b6770">total raised by month (shaded: 1-in-10 low to 1-in-10 high; line: middle). Month:</text></svg>`;
+}
+$("#fc-run").addEventListener("click", () => {
+  const v = (id) => Number($(id).value) || 0, cost = Number(S.shelter.costPerDay) || 0;
+  const rng = (a, b) => [Math.min(v(a), v(b)), Math.max(v(a), v(b))];
+  const a = { months: 10, visitors: rng("#fc-vlo", "#fc-vhi"), giveShare: rng("#fc-slo", "#fc-shi").map((x) => x / 100), gift: rng("#fc-glo", "#fc-ghi"),
+    listingsPerMonth: v("#fc-listings"), flaggedShare: v("#fc-flag") / 100, careDays: v("#fc-days"), costPerDay: cost };
+  if (a.gift[0] < 1) a.gift[0] = 1;
+  const hist = $("#fc-own").checked ? monthlyHistory(store.counted(S)) : null;
+  const r = forecast(a, hist);
+  $("#fc-out").innerHTML = `<p style="font-size:1.15rem"><b>At least ${fmtRM(Math.round(r.atLeast))}</b> over 10 months in 9 of 10 simulated futures
+      <span class="muted">(likely ${fmtRM(Math.round(r.likelyLo))} to ${fmtRM(Math.round(r.likelyHi))}; based on ${esc(r.mode)})</span></p>
+    <p>Pets likely to need sponsorship: about <b>${Math.round(r.petsToHelp)}</b>. ${cost ? `Their care: <b>${fmtRM(Math.round(r.need))}</b>; chance gifts cover it: <b>${Math.round(100 * r.chanceCovered)}%</b>.`
+      : '<span class="warn">Set your cost per day above to compare with care needed.</span>'}</p>
+    ${chartSVG(r.curve, cost ? Math.round(r.need) : 0)}
+    <p class="small muted">Estimate only. The ranges above are guesses until you have your own months of gifts; then tick "use my own monthly history".</p>`;
+});
+
+// ---- data ----
+$("#exp-gifts").addEventListener("click", () => store.download("gifts.csv", store.toCSV(S.gifts.map((g) => ({
+  id: g.id, pet: petLabel(g), amount_rm: g.amount, date: new Date(g.at).toISOString().slice(0, 10), how: g.channel || "",
+  name_shown_with_permission: g.name || "", status: g.status, simulated: g.simulated ? "yes" : "no", private_note: g.note || "" })),
+  ["id", "pet", "amount_rm", "date", "how", "name_shown_with_permission", "status", "simulated", "private_note"])));
+$("#exp-pets").addEventListener("click", () => store.download("pets.csv", store.toCSV(S.pets.map((p) => ({
+  id: p.id, name: p.name, facts: p.info ? facts(p.info) : p.facts, needs_boost: p.needsHelp ? "yes" : "no", risk_percentile: p.riskPct,
+  created: new Date(p.createdAt).toISOString().slice(0, 10), adopted: p.adopted ? "yes" : "no",
+  adopted_on: p.adoptedAt ? new Date(p.adoptedAt).toISOString().slice(0, 10) : "",
+  raised_rm: petGifts(p.id).reduce((a, g) => a + g.amount, 0) })),
+  ["id", "name", "facts", "needs_boost", "risk_percentile", "created", "adopted", "adopted_on", "raised_rm"])));
+$("#backup").addEventListener("click", async () => {
+  await imagesP;
+  S.lastBackup = Date.now(); persist();
+  store.download(`marginal-paw-backup-${todayISO()}.json`, store.backup(S), "application/json");
+  renderDash();
+});
+$("#restore-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const b = store.parseBackup(await f.text());
+    if (!confirm(`Replace everything in this browser with this backup?\n\n${b.state.pets.length} pets, ${b.state.gifts.length} gifts, saved ${b.state.lastBackup ? new Date(b.state.lastBackup).toLocaleString() : "(date unknown)"}.`)) return;
+    await store.clearImages().catch(() => {});
+    for (const [k, v] of b.images) await store.putImage(k, v).catch(() => store.images.set(k, v));
+    S = b.state; openId = null; persist(); refresh(); toast("Backup restored.");
+  } catch (err) { toast("Could not restore: " + err.message, 6000); }
+});
+$("#reset").addEventListener("click", async () => {
+  if (!confirm("Delete all pets, campaigns, gifts, your QR and settings saved in this browser?\n\nThis cannot be undone. Download a backup first if you may need them.")) return;
+  S = store.reset(); await store.clearImages().catch(() => {}); openId = null; refresh(); renderDash(); toast("Cleared.");
+});
+
+// ---- pilot feedback link (set in pilot.json by the project team) ----
+pilotP.then((cfg) => {
+  const u = store.cleanUrl(cfg.feedback_url || "");
+  if (!u) return;
+  $("#feedback").classList.remove("hidden");
+  $("#feedback-link").href = u;
+});
+
+imagesP.then(() => { if ($("#tab-campaigns").classList.contains("on")) renderCampaigns(); });
+renderBanner();
+window.__mp = { get state() { return S; }, scorerP, calP, photos, images: store.images };  // for testing in the console

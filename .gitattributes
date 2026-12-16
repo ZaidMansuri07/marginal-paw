@@ -1,0 +1,4 @@
+# Model and runtime files must stay byte-for-byte identical
+*.onnx binary
+*.wasm binary
+*.bin binary

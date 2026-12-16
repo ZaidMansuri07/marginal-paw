@@ -1,0 +1,22 @@
+Marginal Paw (working name) - PetFinder.my "AI Fur Good" hackathon entry
+Copyright 2026 The Marginal Paw contributors
+
+Code in this repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+Documentation (docs/, README, writeup text) is licensed under Creative Commons Attribution 4.0 (CC BY 4.0).
+
+This product includes or was built with the following third-party work:
+
+- DINOv2 ViT-S/14 image model (facebook/dinov2-small), Copyright (c) Meta Platforms, Inc. and affiliates,
+  licensed under the Apache License, Version 2.0.
+  Modified: exported to ONNX and its weights quantized to int8 (app/models/dinov2_s_image_int8_mixed.onnx).
+- DINOv2 ViT-S/14 ImageNet linear classifier (facebook/dinov2-small-imagenet1k-1-layer), Copyright (c) Meta
+  Platforms, Inc. and affiliates, Apache License, Version 2.0. Modified: only the classifier layer is used,
+  quantized to int8 per row (app/models/pet_head.bin), for the "no cat or dog found" photo check.
+- ONNX Runtime Web 1.31.1, Copyright (c) Microsoft Corporation, licensed under the MIT License
+  (unmodified copies in app/vendor/ort/, licence text in app/vendor/ort/LICENSE.txt).
+- LightGBM, Copyright (c) Microsoft Corporation, MIT License (used to train the adoption model; the exported
+  trees in app/models/adoption_lgbm.json are our own model).
+- scikit-learn (BSD-3-Clause), NumPy, pandas, PyTorch, Hugging Face Transformers, timm (training/analysis only).
+
+Data: the models were trained on the PetFinder.my competition datasets (Adoption Prediction and Pawpularity).
+That data is NOT included in this repository and is subject to the competition rules.
