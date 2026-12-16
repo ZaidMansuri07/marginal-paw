@@ -93,7 +93,7 @@
       <p class="small muted">The cost per day turns gifts into "days of food &amp; care". Use your own number.</p>
       <h3>How donors pay you</h3>
       <p class="small muted">Donors pay <b>you</b> directly. Marginal Paw never touches money and never sees your bank login.
-        For small gifts, your own DuitNow QR usually costs you the least (see the cost notes in our README).</p>
+        For small gifts, your own DuitNow QR usually costs you the least (see "What it costs" at the bottom of this page).</p>
       <div class="form-grid">
         <label class="f">Your DuitNow QR (a picture of it)<input id="s-qr" type="file" accept="image/*"></label>
         <label class="f">Payment or donation link (optional)<input id="s-link" type="url" maxlength="300" placeholder="https://..."></label>
@@ -171,6 +171,29 @@
       bank or link) and the shelter records each gift here. Marginal Paw never holds or moves money.</p>
     <p><b>Your data:</b> stays in this browser (no account, no server). Donor names appear only if the donor agreed.</p>
     <p>Open source: Apache-2.0. Uses ONNX Runtime Web (MIT). Not affiliated with PetFinder.my.</p>
+  </details>
+  <details id="costs"><summary>What it costs: RM 0 per 1,000 users</summary>
+    <table class="mini">
+      <tr><th>Item</th><th>Per 1,000 users a month</th></tr>
+      <tr><td>Hosting (Cloudflare Pages, free plan)</td><td>RM 0</td></tr>
+      <tr><td>Photo model files (jsDelivr, free)</td><td>RM 0</td></tr>
+      <tr><td>Servers, GPUs, AI services</td><td>RM 0: there are none. Both models run on your device.</td></tr>
+      <tr><td>Database</td><td>RM 0: your data stays in this browser.</td></tr>
+      <tr><td>Our cut of gifts</td><td>RM 0 (0%): donors pay you directly.</td></tr>
+      <tr><th>Total</th><th>RM 0 (still RM 0 at 100,000 users)</th></tr>
+    </table>
+    <p><b>Data your device downloads</b> (measured 16 Dec 2026):</p>
+    <table class="mini">
+      <tr><td>First visit</td><td>1.7 MB</td></tr>
+      <tr><td>First time you add photos (once)</td><td>about 23 MB: the photo model. About 6 seconds on fast Wi-Fi in our tests; longer on weak mobile data.</td></tr>
+      <tr><td>Later visits</td><td>about 0.01 MB</td></tr>
+      <tr><td>Each photo</td><td>0 MB: photos never leave your device.</td></tr>
+    </table>
+    <p>On mobile data the one-time 25 MB (first visit plus photo model) costs about 0.5 to 1.6 sen (2026 prepaid plans, about RM 0.18 to 0.63 per GB; an estimate).
+      Donors do not need to open this app: they only see your picture card.</p>
+    <p><b>Money raised</b> per 1,000 people who see a card = 1,000 &times; share who give &times; average gift, minus your bank's fee.
+      We have no measured numbers yet, so we do not guess one. Try your own ranges in "Next 10 months" on the Shelter dashboard.
+      Bank and gateway fees by payment method: <a href="https://github.com/ZaidMansuri07/marginal-paw/blob/main/docs/COSTS.md" target="_blank" rel="noopener noreferrer">COSTS.md</a>.</p>
   </details>
 </footer>
 

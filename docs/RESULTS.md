@@ -180,7 +180,7 @@ Not done yet: own or licensed demo photos, hosting, real shelter feedback, WebGP
 - Checks: JS PORT VERIFIED, LABELS VERIFIED, RULES VERIFIED (34/34: pilot counting, link cleaning, CSV, captions).
   Browser: full shelter flow (photo -> campaign -> real mode -> QR -> 3 gifts -> cards EN/BM -> thank-you -> backup ->
   delete all -> restore), phone width 375 px, built dist/ with CSP: 4 threads, no console errors.
-- Costs: docs/COSTS.md (hosting RM 0; ~26 MB first visit; gift fees by payment method, sources dated 16 Dec 2026).
+- Costs: docs/COSTS.md (RM 0 per 1,000 or 100,000 users; 1.7 MB first visit + ~23 MB photo model once, 0.01 MB return visit, measured; gift fees by payment method, sources dated 16 Dec 2026).
 
 ## JavaScript port of the app model (scripts 22 + tools/js_check, Dec 16)
 app/js/scorer.js (no dependencies) re-implements text features, photo features, the 700 trees and the pet check.
