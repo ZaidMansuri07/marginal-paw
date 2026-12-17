@@ -1,7 +1,7 @@
 """Build dist/: the exact folder to upload to Cloudflare Pages (or Netlify). Run: python tools/build_dist.py
 
 Copies app/ and leaves out what must not or need not ship:
-  - fp32 / fp16 ONNX models (only the 22.6 MB int8 model is used; the others are 41-83 MB)
+  - fp32 / fp16 ONNX models (only the int8 model named in js/photo.js is used; the others are much bigger)
   - js/package.json (only for running the Node checks)
 Then checks the result and stops with an error if anything is wrong:
   - every file under the 25 MiB Cloudflare Pages limit, fewer than 20,000 files
@@ -57,8 +57,13 @@ if len(labels["breeds"]) > 60 or "other_breed" not in labels:
 hdr = open(os.path.join(OUT, "_headers"), encoding="utf8").read() if os.path.exists(os.path.join(OUT, "_headers")) else ""
 if "Cross-Origin-Embedder-Policy" not in hdr or "Cross-Origin-Opener-Policy" not in hdr:
     problems.append("_headers is missing COOP/COEP")
-if not os.path.exists(os.path.join(OUT, "models", "dinov2_s_image_int8_mixed.onnx")):
-    problems.append("the int8 photo model is missing")
+import re  # the photo model file the app asks for (app/js/photo.js, ASSETS.model.local) must be in dist/
+m = re.search(r'new URL\("\.\./models/([^"]+\.onnx)"', open(os.path.join(SRC, "js", "photo.js"), encoding="utf8").read())
+if not m or not os.path.exists(os.path.join(OUT, "models", m.group(1))):
+    problems.append(f"the int8 photo model named in js/photo.js ({m.group(1) if m else '?'}) is missing")
+for rel in files:  # a photo model the app no longer asks for is dead weight on the host
+    if rel.startswith("models/") and rel.endswith(".onnx") and m and rel != "models/" + m.group(1):
+        problems.append(f"{rel} is not the photo model js/photo.js uses: remove it from app/models")
 
 open(os.path.join(OUT, "SHA256SUMS.txt"), "w", encoding="utf8").write("\n".join(lines) + "\n")
 print(f"dist/: {len(files)} files, {total / 1e6:.1f} MB")

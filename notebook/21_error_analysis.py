@@ -30,7 +30,7 @@ T0 = time.time()
 log = lambda *a: print(f"[{time.time() - T0:6.1f}s]", *a, flush=True)
 
 df, X, desc, y, groups = ac.load()
-oof = np.load(DATA + r"\oof_app_E.npy")
+oof = np.load(DATA + "\\" + os.environ.get("OOF", "oof_app_E.npy"))  # OOF=oof_app_E_stu_tinyvit5m.npy for the small photo model
 assert len(oof) == len(y)
 stuck = (y == 4).astype(int)
 n = len(y)

@@ -13,7 +13,9 @@ import adoption_common as ac
 import os as _os
 _MAIN = _os.environ.get("MARGINAL_PAW_ROOT") or _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))  # repo root
 DATA = _MAIN + "/data"
-OUT = _MAIN + "/app/models"
+OUT = os.environ.get("APP_MODELS_OUT", _MAIN + "/app/models")  # a staging folder when trying another photo model
+EMB = os.environ.get("BACKBONE", "dinov2_s")       # stu_<tag> = the distilled small photo model (steps 28, 31)
+IMG = os.environ.get("IMAGE_MODEL", "dinov2_s_image_int8_mixed.onnx")
 VOCAB = int(os.environ.get("VOCAB", 5000))
 OOF = os.environ.get("OOF", "oof_app_D.npy")      # out-of-fold predictions of the same variant (from step 18)
 DROP = ["sent_score", "sent_mag", "sent_nsent", "rescuer_count"]
@@ -22,7 +24,7 @@ T0 = time.time()
 log = lambda *a: print(f"[{time.time() - T0:6.1f}s]", *a, flush=True)
 
 df, X, desc, y, groups = ac.load()
-pawp, Emean, Emax, has_photo = ac.photo_features(df, "dinov2_s_adoption_parts", "dinov2_s_ridge_clean.npz")
+pawp, Emean, Emax, has_photo = ac.photo_features(df, f"{EMB}_adoption_parts", f"{EMB}_ridge_clean.npz")
 for c in pawp.columns:
     X[c] = pawp[c].values
 X["sent_local_nsent"] = ac.local_sentence_count(desc).values
@@ -40,7 +42,7 @@ for M, k, tag in [(Emean, K_MEAN, "pm"), (Emax, K_MAX, "px")]:
         Xa[f"{tag}{j}"] = Z[:, j]
 model = lgb.LGBMRegressor(n_estimators=700, learning_rate=0.02, num_leaves=24, min_child_samples=40, subsample=0.8,
                           subsample_freq=1, colsample_bytree=0.5, reg_lambda=5.0, cat_smooth=20, min_data_per_group=50,
-                          n_jobs=6, verbose=-1, random_state=0).fit(Xa, y, categorical_feature=ac.CAT_COLS)
+                          n_jobs=int(os.environ.get("N_JOBS", 6)), verbose=-1, random_state=0).fit(Xa, y, categorical_feature=ac.CAT_COLS)
 FEATS = list(Xa.columns)
 log(f"final model trained on {len(df)} pets, {len(FEATS)} features")
 
@@ -82,11 +84,11 @@ export = {
     "text_svd.json": {"token_pattern": r"(?u)\b\w\w+\b", "lowercase": True, "ngram_range": [1, 2], "sublinear_tf": True,
                       "norm": "l2", "vocabulary": voc, "idf": np.round(tf.idf_, 6).tolist(),
                       "components": np.round(svd.components_, 6).tolist()},
-    "photo_heads.json": {"pawpularity_ridge": {"coef": np.round(np.load(DATA + r"\dinov2_s_ridge_clean.npz")["coef"], 8).tolist(),
-                                               "intercept": float(np.load(DATA + r"\dinov2_s_ridge_clean.npz")["intercept"])},
+    "photo_heads.json": {"pawpularity_ridge": {"coef": np.round(np.load(f"{DATA}/{EMB}_ridge_clean.npz")["coef"], 8).tolist(),
+                                               "intercept": float(np.load(f"{DATA}/{EMB}_ridge_clean.npz")["intercept"])},
                          "pca_mean_emb": {"mean": np.round(pcas["pm"].mean_, 6).tolist(), "components": np.round(pcas["pm"].components_, 6).tolist()},
                          "pca_max_emb": {"mean": np.round(pcas["px"].mean_, 6).tolist(), "components": np.round(pcas["px"].components_, 6).tolist()},
-                         "image_model": "dinov2_s_image_int8_mixed.onnx",
+                         "image_model": IMG,
                          "preprocess": "shortest side 256 (bilinear, antialias), centre-crop 224, RGB/255, ImageNet mean/std, NCHW"},
     "adoption_meta.json": {"cutpoints": [float(c) for c in cuts], "stuck_threshold_top20pct": stuck_thr,
                            "classes": ["same day", "1-7 days", "8-30 days", "31-90 days", "no adoption after 100 days"],

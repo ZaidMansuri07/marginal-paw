@@ -9,7 +9,7 @@ const WORD_RUN = /[\p{L}\p{N}_]+/gu;
 const NAME_GENERIC = /^(?:no name|none|unnamed|kitten|puppy|cat|dog)/;
 const cpLen = (s) => { let n = 0; for (const _ of s) n++; return n; };  // Python len() counts code points
 
-export function createScorer({ lgbm, text, heads, meta, petHead, petBin }) {
+export function createScorer({ lgbm, text, heads, meta, petHead, petBin, checks }) {
   const vocab = new Map(Object.entries(text.vocabulary));
   const idf = Float64Array.from(text.idf);
   const comps = text.components.map((r) => Float64Array.from(r));
@@ -144,5 +144,47 @@ export function createScorer({ lgbm, text, heads, meta, petHead, petBin }) {
     };
   }
 
-  return { FEATS, textFeatures, photoFeatures, photoScore, listingFeatures, featureRow, treePredict, scorePet, petCheck };
+  // ---- extra photo checks (notebook/29_photo_checks.py): linear heads on the same 768 numbers ----
+  // blur: logistic on [768 numbers, log(1 + edgeFrac), log(1 + lapVar)]; dark: highlights too dim;
+  // kind: real pet / drawing-toy-statue of a pet / other animal / no animal; ai: may be AI-made (a hint, never proof).
+  const sig = (z) => 1 / (1 + Math.exp(-z));
+  // kind check with one hidden layer: h = relu(x . w1 * w1_scale + b1), z = h . w2 + b2 (w1 int8, row-major [768][H])
+  let w1 = null;
+  function kindMLP(emb) {
+    const K = checks.kind.mlp, H = K.hidden;
+    if (!w1) { const b = atob(K.w1_int8_b64); w1 = new Int8Array(b.length); for (let i = 0; i < b.length; i++) w1[i] = b.charCodeAt(i) << 24 >> 24; }
+    const h = new Float64Array(H);
+    for (let i = 0, n = emb.length; i < n; i++) { const v = emb[i]; if (v === 0) continue; const o = i * H; for (let j = 0; j < H; j++) h[j] += v * w1[o + j]; }
+    for (let j = 0; j < H; j++) h[j] = Math.max(0, h[j] * K.w1_scale[j] + K.b1[j]);
+    return K.b2.map((b, k) => { let z = b; for (let j = 0; j < H; j++) z += h[j] * K.w2[j][k]; return z; });
+  }
+  function photoChecks(emb, look) {
+    if (!checks) return null;
+    const out = {};
+    if (checks.dark && look) out.dark = look.p95 < checks.dark.p95_below;
+    if (checks.blur && look) {
+      const c = checks.blur.coef, n = emb.length;
+      const z = checks.blur.intercept + dot(emb, c.slice(0, n)) + c[n] * Math.log1p(look.edgeFrac) + c[n + 1] * Math.log1p(look.lapVar);
+      out.blurP = sig(z); out.blurry = out.blurP >= checks.blur.threshold;
+    }
+    // from_model (step 32): the photo model has a second output, 4 logits from its own wrong-photo branch;
+    // p = model_weight * softmax(those) + (1 - model_weight) * softmax(MLP on the 768 numbers)
+    const K = checks.kind, soft = (z) => { const m = Math.max(...z), e = z.map((v) => Math.exp(v - m)), s = e.reduce((a, b) => a + b, 0); return e.map((v) => v / s); };
+    let p = null;
+    if (K && K.from_model) {
+      if (emb.kindLogits) {
+        const wm = K.model_weight ?? 1, pm = soft(emb.kindLogits), pl = K.mlp && wm < 1 ? soft(kindMLP(emb)) : null;
+        p = pl ? pm.map((v, k) => wm * v + (1 - wm) * pl[k]) : pm;
+      }
+    } else if (K) p = soft(K.mlp ? kindMLP(emb) : K.W.map((w, k) => dot(emb, w) + K.b[k]));
+    if (p) {
+      const k = p.indexOf(Math.max(...p));
+      out.kindP = Object.fromEntries(K.classes.map((c, j) => [c, p[j]]));
+      out.kind = K.classes[k]; out.kindSure = p[k] >= (K.min_p ?? 0.5);
+    }
+    if (checks.ai) { out.aiP = sig(dot(emb, checks.ai.coef) + checks.ai.intercept); out.maybeAI = out.aiP >= checks.ai.threshold; }
+    return out;
+  }
+
+  return { FEATS, textFeatures, photoFeatures, photoScore, listingFeatures, featureRow, treePredict, scorePet, petCheck, photoChecks };
 }

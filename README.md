@@ -10,7 +10,8 @@ Live app: **https://marginal-paw.pages.dev** (works on a phone; nothing to insta
 ## What it does for a shelter
 
 1. **Add a pet**: photos and the usual listing details.
-   The app picks the photo people are most likely to like as the cover, and warns when a photo shows no cat or dog.
+   The app picks the photo people are most likely to like as the cover, and warns when a photo shows no cat or dog,
+   looks like a drawing, toy or another animal, or is too dark or blurry (hints only, it never blocks).
 2. **Check the listing**: a model trained on 14,993 past Malaysian listings flags the 20% of pets most likely to
    wait 100+ days for a home ("Needs a boost"), with tips backed by real numbers from past listings.
 3. **Start a sponsor campaign** for flagged pets: ready-to-post pictures (Instagram story 9:16, feed 4:5) with the
@@ -20,6 +21,9 @@ Live app: **https://marginal-paw.pages.dev** (works on a phone; nothing to insta
    and never shows amounts. Impact numbers ("RM 450 = 112 days of food & care") come only from recorded gifts.
 6. **Plan**: a "next 10 months, at least how much?" estimate from 4,000 simulated futures, using the shelter's own
    history once it has two months of gifts.
+7. **Many pets at once**: load a spreadsheet (CSV, English or Malay column names, PetFinder export works) and a folder
+   of photos. Every pet is checked on the device, the best photo becomes its cover, and campaigns start for the ticked
+   pets. Several pets can be shared as one group picture, one caption, a ZIP of all cards, or the phone's share sheet.
 
 ## How good is it (honest numbers)
 
@@ -28,11 +32,12 @@ Details: [docs/RESULTS.md](docs/RESULTS.md).
 
 | Question | Answer |
 |---|---|
-| If a shelter can sponsor 1 pet in 5, how many of the chosen pets really waited 100+ days? | Model: **60%** (95% range 56-64%). Random pick: 28%. Best simple rule ("adults with few photos"): 42%. |
+| If a shelter can sponsor 1 pet in 5, how many of the chosen pets really waited 100+ days? | Model: **60%** (95% range 57-64%). Random pick: 28%. Best simple rule ("adults with few photos"): 42%. |
 | Inside one shelter, does it still rank well? | Yes: 34% vs 17.5% by chance (1.95x), 200 rescuers, 5,972 pets. |
 | Does it pick the better photo? | Given two photos, it orders them by popularity correctly ~67% of the time (coin flip: 50%). A helpful second opinion, not a judge. |
-| Does it notice photos with no pet? | Caught 41 of 42 non-pet test pictures; wrongly warns on 0.5% of real listing photos (it never blocks). |
-| Is it fair across groups? | Flag rates follow real waiting rates (max ratio 1.01). It **misses many kittens** who end up waiting: only 18% of them get flagged. |
+| Does it notice wrong photos? | No animal: 97% (and 41 of 42 wallpapers and blank pictures). Drawings, toys, statues: 97%. Other animals: 96%. Wrongly warns on about 0.6% of real listing photos (it never blocks). |
+| Does it notice blurry photos? | 6 of 10 photos it warns about were marked blurry by people; it catches about a third of blurry photos (it stays quiet when unsure). |
+| Is it fair across groups? | Flag rates follow real waiting rates (max ratio 0.99). It **misses many kittens** who end up waiting: only 19% of them get flagged. |
 
 ## Privacy and money
 
@@ -49,7 +54,7 @@ Details: [docs/RESULTS.md](docs/RESULTS.md).
 |---|---|
 | Hosting (static files, Cloudflare Pages free plan) | RM 0 |
 | AI (runs in the browser) | RM 0, no API key, no per-photo bill |
-| First visit | about 26 MB download, cached after that |
+| First visit | about 13 MB download (8.9 MB photo model + engine, compressed), cached after that |
 | Gifts | whatever the shelter's own bank or gateway charges; for small gifts a DuitNow QR is usually cheapest |
 
 Fee sources and examples: [docs/COSTS.md](docs/COSTS.md) (checked 16 Dec 2026; confirm with your provider).
@@ -88,6 +93,7 @@ GitHub Pages is not suitable: it cannot send the cross-origin isolation headers.
 node tools/js_check/check.mjs         # browser code = Python reference (needs data/js_check/vectors.json)
 node tools/js_check/labels_check.mjs  # short dropdown lists give identical predictions
 node tools/js_check/rules_check.mjs   # name filter, gift limits, impact counter, forecast
+node tools/js_check/kind_check.mjs    # drawing / other-animal check = Python (needs data/js_check/kind_vectors.json)
 ```
 
 ## Rebuild the models
@@ -98,14 +104,17 @@ to point them somewhere else). Main ones:
 
 | Script | What it makes |
 |---|---|
-| `16_extract_adoption_open.py` | DINOv2 photo features for every listing photo |
+| `16_extract_adoption_open.py` | DINOv2 photo features for every listing photo (the teacher) |
 | `18_app_inputs_only.py`, `19_export_app_model.py` | the adoption model, using only what the app asks |
-| `17_export_open_onnx.py` | the 22.6 MB int8 photo model (ONNX) |
+| `17_export_open_onnx.py` | DINOv2 as an int8 ONNX file (the app's photo model until 17 Dec 2026) |
 | `20_pet_check.py` | the "no cat or dog found" check |
 | `21_error_analysis.py` | same-budget proof, fairness, biggest misses |
 | `22_js_test_vectors.py`, `23_app_support_files.py`, `24_app_labels.py` | test answers and small app files |
+| `26b_blur_features.py`, `27_gather_extra_images.py`, `29_photo_checks.py` | dark / blurry / drawing / other-animal warnings (practice pictures are downloaded, never shipped) |
+| `25_cache_images.py`, `28_distill_small.py`, `28b_general_keep.py`, `31_student_eval.py` | the small photo model: TinyViT-5M taught to give DINOv2's numbers (scores checked on its int8 file) |
+| `32a_kind_folds.py`, `32b_kind_branch.py`, `32c_kind_branch_export.py` | its wrong-photo branch and the one 8.9 MB file the app runs |
 
 ## Licences
 
 Code: Apache-2.0 ([LICENSE](LICENSE)). Documentation: CC BY 4.0. Third-party parts: [NOTICE](NOTICE)
-(DINOv2 by Meta, Apache-2.0; ONNX Runtime Web, MIT).
+(TinyViT by Microsoft, MIT; DINOv2 by Meta, Apache-2.0, as the teacher; ONNX Runtime Web, MIT).

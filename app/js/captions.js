@@ -62,6 +62,26 @@ export function sponsorCaption({ pet, how, cost, lang = "en" }) {
   ].join("\n");
 }
 
+// One caption for several pets (the group card). pets: [{ name, type, info?, facts, needsHelp }]
+export function groupCaption({ pets, how, cost, lang = "en" }) {
+  const ms = lang === "ms";
+  const lines = pets.map((p) => `• ${p.name}: ${p.info ? facts(p.info, lang) : p.facts}`);
+  const pay = cost > 0
+    ? (ms ? `Sumbangan anda menampung makanan dan penjagaan sementara mereka menunggu: RM 10 = ${daysFor(10, cost)} hari untuk seekor haiwan.`
+          : `Your gift pays for food and care while they wait: RM 10 = ${plural(daysFor(10, cost), "day")} for one pet.`)
+    : (ms ? "Setiap sumbangan untuk makanan dan penjagaan mereka sementara menunggu rumah." : "Every gift pays for their food and care while they wait for a home.");
+  const types = new Set(pets.map((p) => p.type));
+  const tags = `#adoptdontshop #adoptmalaysia ${[...types].map((t) => TAGS[t]?.[lang] || "").join(" ")} ${ms ? "#tajahaiwan" : "#sponsorapet"}`.replace(/\s+/g, " ").trim();
+  return [
+    ms ? `Mereka masih menunggu rumah 🐾` : `Still waiting for a home 🐾`, ...lines, "",
+    pay, "",
+    ms ? "Cara menaja:" : "How to sponsor:", howLines("", how, ms),
+    ...(how.qr || how.payLink || how.payText ? [ms ? "Tulis nama haiwan yang anda pilih sebagai rujukan bayaran." : "Write the name of the pet you chose in the payment reference."] : []), "",
+    ms ? `Berminat untuk adopt? Hantar mesej kepada kami${how.handle ? " " + how.handle : ""}.` : `Want to adopt one of them? Send us a message${how.handle ? " " + how.handle : ""}.`,
+    "", tags,
+  ].join("\n");
+}
+
 // period: "week" | "month" | "all"
 export function thankCaption({ shelter, period, careDays, pets, how, lang = "en" }) {
   const ms = lang === "ms";

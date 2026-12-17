@@ -1,18 +1,20 @@
-// Photo side: lazy-load ONNX Runtime + the DINOv2-small int8 model (cached after the first visit), and turn a photo
-// into the 768 numbers the scorer uses. Preprocessing matches Python (notebook/15, 17): shortest side 256 (bilinear),
+// Photo side: lazy-load ONNX Runtime + the small int8 photo model (cached after the first visit), and turn a photo
+// into the 768 numbers the scorer uses, plus the model's own wrong-photo answer (output "kind", 4 numbers).
+// The model: TinyViT-5M (Microsoft, MIT) taught to give the same 768 numbers as DINOv2-small (notebook/28, 31) +
+// a wrong-photo branch (notebook/32); 8.9 MB int8. Preprocessing matches Python: shortest side 256 (bilinear),
 // centre-crop 224, RGB/255, ImageNet mean/std, NCHW float32. Apache-2.0.
 //
-// The two big files (model 22.6 MB, engine 14.5 MB) come from the free jsDelivr CDN first, then from this site.
+// The two big files (model 8.9 MB, engine 14.8 MB) come from the free jsDelivr CDN first, then from this site.
 // If the CDN is slow, this site is tried at the same time (see getAsset). Every copy, from any source
 // or the local cache, must match its SHA-256 below before it is used.
 // Why: on 16 Dec 2026 this site's free host sent the model at ~40 KB/s to one tester (10+ min), while
 // jsDelivr ran at ~3.7 MB/s on the same connection.
 const ORT_DIR = new URL("../vendor/ort/", import.meta.url).href;
-const CDN_MODEL = "https://cdn.jsdelivr.net/gh/ZaidMansuri07/marginal-paw@model-v1/cdn/dinov2_s_image_int8_mixed.onnx";
+const CDN_MODEL = "https://cdn.jsdelivr.net/gh/ZaidMansuri07/marginal-paw@model-v2/cdn/tinyvit5m_kind_int8.onnx";
 const ASSETS = {
-  model: { bytes: 22557408, sha256: "352ebc25bda905714e267f49bc070f5b1dbae37f26827c3b014ea77aa6fe4e1d",
-    local: new URL("../models/dinov2_s_image_int8_mixed.onnx", import.meta.url).href,
-    cdn: [CDN_MODEL + ".part0", CDN_MODEL + ".part1"] },
+  model: { bytes: 8887111, sha256: "fb3f56c635264ec9e9f3f6bd71de17a7531f96c9a99a6f0e6f330dfa92c06914",
+    local: new URL("../models/tinyvit5m_kind_int8.onnx", import.meta.url).href,
+    cdn: [CDN_MODEL] },
   wasm: { bytes: 14848852, sha256: "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
     local: ORT_DIR + "ort-wasm-simd-threaded.wasm",
     cdn: ["https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm"] },
@@ -73,7 +75,7 @@ async function getAsset(a, onBytes, stop) {
     const hit = await cache.match(a.local);
     if (hit) { const b = await hit.arrayBuffer(); if (await sha256(b) === a.sha256) { onBytes(a.bytes, true); return b; } }
   } catch { /* no Cache API: just download */ }
-  const sources = [a.cdn, [a.local]];
+  const sources = a.cdn.length ? [a.cdn, [a.local]] : [[a.local]];
   const got = sources.map(() => 0), ctls = [], errors = [];
   const report = () => onBytes(Math.max(...got), false);
   return new Promise((resolve, reject) => {
@@ -141,6 +143,9 @@ export function loadPhotoModel(onProgress) {
       ortMod.env.wasm.numThreads = pickThreads();
       ortMod.env.wasm.wasmBinary = wasm;  // the engine uses these checked bytes instead of fetching its own copy
       // disable_quant_qdq: unpack the int8 weights once at load instead of on every photo (~25% faster)
+      // an older photo model left in this browser's cache is dead weight now: drop anything that is not a current file
+      (self.caches ? caches.open(CACHE) : Promise.reject(new Error("no Cache API"))).then(async (c) => { const keep = new Set([ASSETS.model.local, ASSETS.wasm.local]);
+        for (const r of await c.keys()) if (!keep.has(r.url)) await c.delete(r); }).catch(() => {});
       return ortMod.InferenceSession.create(model, {
         executionProviders: ["wasm"], graphOptimizationLevel: "all", extra: { session: { disable_quant_qdq: "1" } },
       });
@@ -162,6 +167,7 @@ export async function preparePhoto(file) {
   g.drawImage(bmp, sx, sy, cw, cw, 0, 0, 224, 224);
   const d = g.getImageData(0, 0, 224, 224).data, n = 224 * 224, x = new Float32Array(3 * n);
   for (let i = 0; i < n; i++) for (let ch = 0; ch < 3; ch++) x[ch * n + i] = (d[i * 4 + ch] / 255 - MEAN[ch]) / STD[ch];
+  const look = lookStats(d);
 
   const t = new OffscreenCanvas(64, 64), tg = t.getContext("2d", { willReadFrequently: true });
   tg.imageSmoothingEnabled = true; tg.imageSmoothingQuality = "high";
@@ -178,11 +184,34 @@ export async function preparePhoto(file) {
   const tc = new OffscreenCanvas(tw, th); tc.getContext("2d").drawImage(bmp, 0, 0, tw, th);
   const thumbBlob = await tc.convertToBlob({ type: "image/jpeg", quality: 0.82 });
   const thumb = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(thumbBlob); });
-  return { x, greySpread, thumb, bitmap: bmp };
+  return { x, greySpread, look, thumb, bitmap: bmp };
+}
+
+// Sharpness and brightness of the 224x224 crop the model sees (same maths as notebook/26_blur_dark.py):
+// grey = (299R + 587G + 114B) / 1000. Sharpness is measured on 2x2-averaged grey (112x112) so it barely depends on
+// how this browser resized the photo (step 26b): 4-neighbour Laplacian, edgeFrac = share of |Laplacian| > 10,
+// lapVar = its variance. p95 = 95th percentile of the full grey crop (a dark photo has dim highlights too).
+export function lookStats(d) {
+  const W = 224, H = 112, g = new Float32Array(W * W), p = new Float32Array(H * H), hist = new Uint32Array(256);
+  for (let i = 0; i < W * W; i++) { const v = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000; g[i] = v; hist[Math.min(255, Math.floor(v))]++; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < H; x++) {
+    const i = 2 * y * W + 2 * x; p[y * H + x] = (g[i] + g[i + 1] + g[i + W] + g[i + W + 1]) / 4;
+  }
+  let m = 0, m2 = 0, edges = 0, k = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < H - 1; x++) {
+    const i = y * H + x, l = 4 * p[i] - p[i - H] - p[i + H] - p[i - 1] - p[i + 1];
+    m += l; m2 += l * l; if (Math.abs(l) > 10) edges++; k++;
+  }
+  m /= k;
+  let acc = 0, p95 = 255; const target = 0.95 * W * W;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= target) { p95 = v; break; } }
+  return { edgeFrac: edges / k, lapVar: m2 / k - m * m, p95 };
 }
 
 export async function embedPhoto(x) {
   const sess = await loadPhotoModel();
   const out = await sess.run({ pixels: new ortMod.Tensor("float32", x, [1, 3, 224, 224]) });
-  return Float64Array.from(out.embedding.data);
+  const emb = Float64Array.from(out.embedding.data);
+  if (out.kind) emb.kindLogits = Array.from(out.kind.data);  // the model's own wrong-photo branch (step 32), if it has one
+  return emb;
 }

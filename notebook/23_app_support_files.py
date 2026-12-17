@@ -16,10 +16,10 @@ import adoption_common as ac
 import os as _os
 _MAIN = _os.environ.get("MARGINAL_PAW_ROOT") or _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))  # repo root
 DATA = _MAIN + "/data"
-OUT = _MAIN + "/app/models"
+OUT = os.environ.get("APP_MODELS_OUT", _MAIN + "/app/models")
 df = pd.read_csv(ac.ROOT + r"\train\train.csv")
 y = df.AdoptionSpeed.values
-oof = np.load(DATA + r"\oof_app_E.npy")
+oof = np.load(DATA + "\\" + os.environ.get("OOF", "oof_app_E.npy"))
 assert len(oof) == len(df)
 stuck, month = (y == 4), (y <= 2)
 

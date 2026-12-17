@@ -19,7 +19,8 @@ THREADS = int(os.environ.get("THREADS", 6))
 K_MEAN, K_MAX = 32, 16
 
 df, X, desc, y, groups = ac.load()
-pawp, Emean, Emax, has_photo = ac.photo_features(df, "dinov2_s_adoption_parts", "dinov2_s_ridge_clean.npz")
+EMB = os.environ.get("BACKBONE", "dinov2_s")  # stu_<tag> = a distilled small model (step 31)
+pawp, Emean, Emax, has_photo = ac.photo_features(df, f"{EMB}_adoption_parts", f"{EMB}_ridge_clean.npz")
 for c in pawp.columns:
     X[c] = pawp[c].values
 X["sent_local_nsent"] = ac.local_sentence_count(desc).values
@@ -57,14 +58,16 @@ stuck = (y == 4).astype(int)
 k20 = int(0.2 * len(y))
 t0 = time.time()
 print(f"{'variant':<48} {'RMSE':>6} {'QWK':>6} {'stuck AUC':>10} {'top-20% stuck':>14}", flush=True)
+ONLY = os.environ.get("ONLY")  # e.g. "A,D,E" to run some variants only
 for name, v in VARIANTS.items():
+    if ONLY and name[0] not in ONLY.split(","): continue
     Xv = X.drop(columns=v["drop"])
     oof = np.zeros(len(y))
     for tr, va in F:
         Xtr, Xva = ac.add_text_svd(Xv.iloc[tr], Xv.iloc[va], desc.iloc[tr], desc.iloc[va], max_features=v["vocab"])
         Xtr, Xva = add_pca(Xtr, Xva, tr, va)
         oof[va] = fit_lgb(Xtr, y[tr]).predict(Xva)
-    np.save(f"{DATA}\\oof_app_{name[0]}.npy", oof)
+    np.save(f"{DATA}\\oof_app_{name[0]}" + ("" if EMB == "dinov2_s" else "_" + EMB) + ".npy", oof)  # never overwrite the shipped OOFs
     rmse = np.sqrt(np.mean((y - oof) ** 2))
     print(f"{name:<48} {rmse:>6.3f} {ac.honest_qwk(oof, y):>6.3f} {roc_auc_score(stuck, oof):>10.3f} "
           f"{stuck[np.argsort(-oof)[:k20]].mean():>14.1%}   ({time.time() - t0:.0f}s)", flush=True)

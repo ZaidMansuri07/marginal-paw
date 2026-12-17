@@ -3,8 +3,10 @@ import { createScorer } from "./scorer.js";
 import { loadPhotoModel, preparePhoto, embedPhoto, photoThreads } from "./photo.js";
 import * as store from "./store.js";
 import { forecast, monthlyHistory } from "./forecast.js";
-import { thankYouPost, sponsorCard, canvasToBlobURL } from "./cards.js";
-import { facts, sponsorCaption, thankCaption } from "./captions.js";
+import { thankYouPost, sponsorCard, groupCard, canvasToBlob, canvasToBlobURL } from "./cards.js";
+import { facts, ageText, sponsorCaption, groupCaption, thankCaption } from "./captions.js";
+import { parseCSV, rowsToPets, matchPhotos, templateCSV } from "./bulk.js";
+import { zipBlob } from "./zip.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -28,12 +30,13 @@ async function copyText(text) {
   catch { prompt("Copy this text:", text); }
 }
 
-// ---- models (small JSON files load at start; the 22.6 MB photo model only when the first photo is added) ----
+// ---- models (small JSON files load at start; the 8.9 MB photo model only when the first photo is added) ----
 const labelsP = getJSON("labels.json");
 const calP = getJSON("calibration.json");
+const checksP = getJSON("photo_checks.json").catch(() => null);  // optional: blur / dark / drawing / other animal / AI-made
 const scorerP = Promise.all(["adoption_lgbm.json", "text_svd.json", "photo_heads.json", "adoption_meta.json", "pet_head.json"].map(getJSON)
-  .concat(fetch(MODELS + "pet_head.bin").then((r) => r.arrayBuffer())))
-  .then(([lgbm, text, heads, meta, petHead, petBin]) => createScorer({ lgbm, text, heads, meta, petHead, petBin }));
+  .concat(fetch(MODELS + "pet_head.bin").then((r) => r.arrayBuffer()), checksP))
+  .then(([lgbm, text, heads, meta, petHead, petBin, checks]) => createScorer({ lgbm, text, heads, meta, petHead, petBin, checks }));
 scorerP.catch((e) => toast("Could not load the listing model: " + e.message, 8000));
 const pilotP = fetch(new URL("../pilot.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
@@ -131,12 +134,13 @@ function ensureModel() {
 async function processPhoto(p, file) {
   try {
     const prep = await preparePhoto(file);
-    Object.assign(p, { thumb: prep.thumb, bitmap: prep.bitmap, grey: prep.greySpread, status: "checking" });
+    Object.assign(p, { thumb: prep.thumb, bitmap: prep.bitmap, grey: prep.greySpread, look: prep.look, status: "checking" });
     renderPhotos();
     await modelGate;
     const emb = await embedPhoto(prep.x), sc = await scorerP;
-    p.emb = emb; p.score = sc.photoScore(emb); p.check = sc.petCheck(emb, p.grey);
-    if (p.check.looksLikePet) p.status = "done"; else { p.status = "ask"; p.keep = false; }
+    p.emb = emb; p.score = sc.photoScore(emb); p.check = sc.petCheck(emb, p.grey); p.checks = sc.photoChecks(emb, p.look);
+    p.problem = photoProblem(p);
+    if (!p.problem) p.status = "done"; else { p.status = "ask"; p.keep = false; }
     maybePrefillType();
   } catch (e) {
     p.status = "error"; p.keep = false;
@@ -174,6 +178,24 @@ function maybePrefillType() {
   if ($("#f-type").value !== v) { $("#f-type").value = v; if (LABELS) fillBreeds(); }
   $("#form-note").textContent = `"${p.check.kind === "dog" ? "Dog" : "Cat"}" was guessed from the photo. Change it if wrong.`;
 }
+// Why a photo needs a second look (it is never blocked: "Keep anyway" is always offered). null = fine.
+function photoProblem(p) {
+  if (p.check.blank) return "This photo looks blank or too dark.";
+  const k = p.checks;
+  if (k && k.kindSure && k.kind === "fake_pet") return "This looks like a drawing, cartoon, toy, statue or computer-made picture, not a real photo of a pet.";
+  if (k && k.kindSure && k.kind === "other_animal") return "This looks like another animal, not a cat or dog.";
+  if (!p.check.looksLikePet || (k && k.kindSure && k.kind === "no_animal")) return "We could not see a cat or dog.";
+  return null;
+}
+// Softer hints shown under a photo that passed (never block it).
+function photoHints(p) {
+  const k = p.checks, out = [];
+  if (!k) return out;
+  if (k.dark) out.push("Looks dark: try daylight or a brighter room.");
+  if (k.blurry && !k.dark) out.push("Looks blurry: hold the phone still and tap the pet's face to focus.");  // dark photos lose edges too
+  if (k.maybeAI) out.push("May be AI-made. Please use real photos of this pet.");
+  return out;
+}
 const keptPhotos = () => photos.filter((p) => p.keep && p.emb);
 function renderPhotos() {
   const kept = keptPhotos();
@@ -186,12 +208,14 @@ function renderPhotos() {
     let info = "";
     if (p.status === "reading" || p.status === "checking") info = `<span class="muted">${!modelReady ? "Waiting for the photo model (see above)..." : p.status === "reading" ? "Opening..." : "Checking..."}</span>`;
     else if (p.status === "error") info = `<span class="warn">⚠ ${esc(p.err)}</span><br><button class="btn small" data-act="remove" type="button">Remove</button>`;
-    else if (p.status === "ask" && !p.keep) info = `<span class="warn">⚠ ${p.check.blank ? "This photo looks blank or too dark." : "We could not see a cat or dog."}</span>
+    else if (p.status === "ask" && !p.keep) info = `<span class="warn">⚠ ${esc(p.problem || "We could not see a cat or dog.")}</span>
       <div class="row"><button class="btn small" data-act="keep" type="button">Keep anyway</button><button class="btn small" data-act="remove" type="button">Remove</button></div>`;
     else {
       const w = hi > lo ? 15 + 85 * (p.score - lo) / (hi - lo) : 100;
       const kind = p.check.kind === "unsure" ? "a pet" : `a ${p.check.kind}`;
-      info = `<span class="${p.check.looksLikePet ? "ok" : "warn"}">${p.check.looksLikePet ? "✓ Looks like " + kind : "Kept by you"}</span>
+      const ok = !p.problem;
+      info = `<span class="${ok ? "ok" : "warn"}">${ok ? "✓ Looks like " + kind : "Kept by you"}</span>
+        ${photoHints(p).map((h) => `<br><span class="small warn">⚠ ${esc(h)}</span>`).join("")}
         <div class="bar" title="Predicted appeal (1-100): ${p.score.toFixed(0)}, usually within about 13 points"><i style="width:${w}%"></i></div>
         <span class="muted">Appeal rank ${rank.get(p.id)} of ${kept.length}</span>
         <div class="row">${p === cover ? "" : '<button class="btn small" data-act="cover" type="button">Make cover</button>'}<button class="btn small" data-act="remove" type="button">Remove</button></div>`;
@@ -303,6 +327,180 @@ async function startCampaign() {
   persist(); openId = id; showTab("campaigns");
 }
 
+// ---- bulk import: one spreadsheet + many photos (shelters with ready data) ----
+const bulk = { csvText: null, csvName: "", files: [], parsed: null, match: null, results: null, running: false, stop: false, stopNow: null };
+const isCSV = (f) => /\.(csv|tsv|txt)$/i.test(f.name) || /csv/.test(f.type);
+const isImg = (f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name);
+const blobToDataURL = (b) => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+function bitmapToBlob(bmp, maxW, type = "image/jpeg", q = 0.85) {
+  const w = Math.min(maxW, bmp.width), h = Math.round(w * bmp.height / bmp.width);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, w, h);
+  return canvasToBlob(c, type, q);
+}
+// short words for the results table
+const issueOf = (r) => (r.err ? "could not open" : !r.problem ? null : r.check.blank ? "blank"
+  : r.checks?.kindSure && r.checks.kind === "fake_pet" ? "not a real photo" : r.checks?.kindSure && r.checks.kind === "other_animal" ? "other animal" : "no cat/dog seen");
+const hintWords = (r) => [r.checks?.dark && "dark", r.checks?.blurry && !r.checks?.dark && "blurry", r.checks?.maybeAI && "may be AI-made"].filter(Boolean);
+
+async function bulkAdd(fileList) {
+  if (bulk.running) { toast("Please wait: still checking."); return; }
+  const files = [...fileList], csv = files.find(isCSV);
+  if (csv) { bulk.csvText = await csv.text(); bulk.csvName = csv.name; }
+  const seen = new Set(bulk.files.map((f) => f.name + "|" + f.size));
+  for (const f of files) if (!isCSV(f) && isImg(f) && f.size <= 25e6 && !seen.has(f.name + "|" + f.size)) bulk.files.push(f);
+  if (bulk.files.length > 1500) { bulk.files.length = 1500; toast("Up to 1,500 photos at once."); }
+  if (!csv && !bulk.files.length) { toast("Please choose a CSV file and photos."); return; }
+  bulk.results = null;
+  try { await labelsP; } catch { return; }
+  bulkPreview();
+}
+function bulkPreview() {
+  const out = $("#bulk-out");
+  if (!bulk.csvText) { out.innerHTML = `<p class="small">${bulk.files.length} photo${bulk.files.length === 1 ? "" : "s"} chosen. Now choose the CSV file too.</p>`; return; }
+  const P = rowsToPets(parseCSV(bulk.csvText), LABELS);
+  if (P.pets.length > 200) { P.headerNotes.push(`Only the first 200 pets are used (the file has ${P.pets.length}).`); P.pets.length = 200; }
+  bulk.parsed = P; bulk.match = matchPhotos(P.pets, bulk.files);
+  const M = bulk.match, withPhotos = P.pets.filter((p) => M.byPet.get(p).length).length, un = M.unused;
+  out.innerHTML = `<h3>${esc(bulk.csvName)}: ${P.pets.length} pet${P.pets.length === 1 ? "" : "s"}, ${bulk.files.length} photo${bulk.files.length === 1 ? "" : "s"}</h3>
+    ${P.headerNotes.map((n) => `<p class="small warn">⚠ ${esc(n)}</p>`).join("")}
+    ${M.dupNames.length ? `<p class="small warn">⚠ More than one pet is called ${esc(M.dupNames.join(", "))}: write their photo file names in the "photos" column, or give each an id.</p>` : ""}
+    <p class="small">${withPhotos} of ${P.pets.length} pets have photos.
+      ${un.length ? `<span class="warn">${un.length} photo${un.length === 1 ? "" : "s"} matched no pet: ${esc(un.slice(0, 8).map((f) => f.name).join(", "))}${un.length > 8 ? "…" : ""}</span>` : ""}
+      You can add more photos now (choose or drop them again).</p>
+    ${P.pets.length ? `<div class="scroll-x"><table class="mini bulk"><tr><th>Row</th><th>Name</th><th>Dog/cat</th><th>Age</th><th>Photos</th><th>Notes</th></tr>
+      ${P.pets.map((p) => `<tr><td>${p.row}</td><td>${esc(p.Name || p.id)}</td><td>${p.Type === 1 ? "Dog" : p.Type === 2 ? "Cat" : "from photos"}</td>
+        <td>${esc(ageText(p.Age))}</td><td>${M.byPet.get(p).length}</td><td class="small ${p.notes.length ? "warn" : "muted"}">${p.notes.length ? esc(p.notes.join("; ")) : "OK"}</td></tr>`).join("")}</table></div>
+    <p class="row"><button class="primary" id="bulk-run" type="button">Check all ${P.pets.length} pets</button>
+      <button class="btn small" id="bulk-clear" type="button">Start again</button></p>
+    <p class="small muted">About 1 second per photo on a phone. The first time, the photo model downloads once.</p>` : ""}`;
+  if ($("#bulk-run")) $("#bulk-run").onclick = bulkRun;
+  if ($("#bulk-clear")) $("#bulk-clear").onclick = bulkClear;
+}
+function bulkClear() {
+  if (bulk.running) { bulk.stop = true; bulk.stopNow?.(); }
+  Object.assign(bulk, { csvText: null, csvName: "", files: [], parsed: null, match: null, results: null });
+  $("#bulk-out").innerHTML = "";
+}
+async function bulkRun() {
+  const P = bulk.parsed, M = bulk.match; if (!P || bulk.running) return;
+  bulk.running = true; bulk.stop = false;
+  const stopP = new Promise((r) => (bulk.stopNow = r));
+  const total = P.pets.reduce((a, p) => a + M.byPet.get(p).length, 0);
+  let done = 0;
+  $("#bulk-out").innerHTML = `<p id="bulk-prog">Starting...</p><div class="progress"><i id="bulk-bar"></i></div>
+    <p><button class="btn small" id="bulk-stop" type="button">Stop</button></p>`;
+  $("#bulk-stop").onclick = () => { bulk.stop = true; bulk.stopNow(); };
+  const prog = (t) => { const e = $("#bulk-prog"); if (e) e.textContent = t; };
+  const results = [];
+  try {
+    const [sc, cal] = await Promise.all([scorerP, calP]);
+    if (total) {
+      ensureModel();
+      if (!modelReady) prog('Waiting for the photo model (download progress is under "1. Photos" below)...');
+      await Promise.race([modelGate, stopP]);
+    }
+    for (const pet of P.pets) {
+      if (bulk.stop) break;
+      const files = M.byPet.get(pet), ph = [];
+      let best = null;
+      for (const f of files) {
+        if (bulk.stop) break;
+        prog(`Pet ${results.length + 1} of ${P.pets.length} (${pet.Name || pet.id}): photo ${ph.length + 1} of ${files.length}`);
+        const r = { name: f.name };
+        let prep = null;
+        await (queue = queue.then(async () => {  // same queue as single photos: the model runs one photo at a time
+          try {
+            prep = await preparePhoto(f);
+            const emb = await embedPhoto(prep.x);
+            Object.assign(r, { emb, score: sc.photoScore(emb), check: sc.petCheck(emb, prep.greySpread), checks: sc.photoChecks(emb, prep.look) });
+            r.problem = photoProblem(r);
+          } catch (e) { r.err = true; console.warn(f.name, e); }
+        }));
+        if (prep && !r.err && !r.problem && (!best || r.score > best.score)) { best?.bitmap?.close?.(); best = { bitmap: prep.bitmap, score: r.score, thumb: prep.thumb }; }
+        else prep?.bitmap?.close?.();
+        ph.push(r); done++;
+        const bar = $("#bulk-bar"); if (bar) bar.style.width = `${Math.round(100 * done / total)}%`;
+      }
+      if (bulk.stop) { best?.bitmap?.close?.(); break; }
+      const kept = ph.filter((r) => r.emb && !r.problem).sort((a, b) => b.score - a.score);  // best photo first: it becomes the cover
+      if (!pet.Type) {
+        const kinds = kept.map((r) => r.check.kind).filter((k) => k !== "unsure"), dogs = kinds.filter((k) => k === "dog").length;
+        pet.Type = kinds.length && dogs * 2 < kinds.length ? 2 : 1; pet.setBreeds(pet.Type);
+        if (kinds.length) pet.typeGuessed = true; else pet.typeUnknown = true;  // no usable photo: scored as a dog, said so
+      }
+      const res = sc.scorePet({ ...pet, PhotoAmt: kept.length }, kept.map((r) => r.emb));
+      let cover = null;
+      if (best) { try { cover = await bitmapToBlob(best.bitmap, 1080); } catch { /* no cover */ } best.bitmap.close?.(); }
+      const tips = [];
+      if (!kept.length) tips.push("add photos"); else if (kept.length < 3) tips.push("add photos (3 or more)");
+      if (pet.Description.split(/\s+/).filter(Boolean).length < 20) tips.push("write more (20+ words)");
+      if (!pet.Name) tips.push("give a name");
+      if (pet.typeUnknown) tips.push("say dog or cat");
+      const issues = Object.entries([...ph.map(issueOf).filter(Boolean), ...ph.flatMap(hintWords)]
+        .reduce((a, w) => ((a[w] = (a[w] || 0) + 1), a), {})).map(([w, n]) => `${n} ${w}`);
+      results.push({ pet, res, pct: pctOf(res.raw, cal), cover, thumb: best?.thumb || null, photos: ph.length, ok: kept.length, issues, tips, tick: res.needsHelp });
+    }
+  } catch (e) { console.error(e); toast("Something went wrong: " + e.message, 6000); }
+  finally { bulk.running = false; }
+  if (!results.length) { bulkPreview(); return; }
+  bulk.results = results;
+  if (bulk.stop) toast(`Stopped: ${results.length} of ${P.pets.length} pets checked.`);
+  bulkResults();
+}
+function bulkResults() {
+  const R = bulk.results, flagged = R.filter((r) => r.res.needsHelp).length;
+  $("#bulk-out").innerHTML = `<h3>Checked ${R.length} pet${R.length === 1 ? "" : "s"}: ${flagged} need${flagged === 1 ? "s" : ""} a boost</h3>
+    <p class="small muted">"Needs a boost" = in the 20% of past listings most likely to wait 100+ days: patterns in past listings, not a judgement of the pet.
+      The best photo of each pet became its cover.</p>
+    <p class="row small"><button class="btn small" data-bk-tick="boost" type="button">Tick pets that need a boost</button>
+      <button class="btn small" data-bk-tick="all" type="button">Tick all</button><button class="btn small" data-bk-tick="none" type="button">Clear</button></p>
+    <div class="scroll-x"><table class="mini bulk"><tr><th></th><th>Cover</th><th>Pet</th><th>Wait</th><th>Photos</th><th>To improve</th></tr>
+    ${R.map((r, i) => `<tr><td><input type="checkbox" data-bk="${i}" ${r.tick || r.started ? "checked" : ""} ${r.started ? "disabled" : ""} aria-label="Start a campaign for ${esc(r.pet.Name || r.pet.id)}"></td>
+      <td>${r.thumb ? `<img src="${r.thumb}" alt="">` : ""}</td>
+      <td><b>${esc(r.pet.Name || r.pet.id)}</b><br><span class="small muted">${esc(facts(infoOf(r.pet)))}${r.pet.typeGuessed ? " (dog/cat from photos)" : r.pet.typeUnknown ? " (dog or cat not given: treated as a dog)" : ""}</span></td>
+      <td>${r.res.needsHelp ? '<span class="badge help">Needs a boost</span>' : '<span class="small">No flag</span>'}<br><span class="small muted">more likely to wait than ${r.pct}% of past listings</span></td>
+      <td class="small">${r.ok} of ${r.photos} usable${r.issues.length ? `<br><span class="warn">${esc(r.issues.join(", "))}</span>` : ""}</td>
+      <td class="small">${r.started ? '<span class="ok">✓ campaign started</span>' : esc(r.tips.join(", ") || "-")}</td></tr>`).join("")}</table></div>
+    <p class="row"><button class="primary" id="bk-start" type="button">Start campaigns for the ticked pets</button>
+      <button class="btn small" id="bk-csv" type="button">Download results (CSV)</button><button class="btn small" id="bk-clear" type="button">Start again</button></p>`;
+}
+$("#bulk-out").addEventListener("change", (e) => { const i = e.target.dataset?.bk; if (i != null && bulk.results) bulk.results[i].tick = e.target.checked; });
+$("#bulk-out").addEventListener("click", async (e) => {
+  const R = bulk.results; if (!R) return;
+  const t = e.target.closest("[data-bk-tick]")?.dataset.bkTick;
+  if (t) { R.forEach((r) => (r.tick = t === "all" || (t === "boost" && r.res.needsHelp))); bulkResults(); return; }
+  if (e.target.id === "bk-clear") return bulkClear();
+  if (e.target.id === "bk-csv") return store.download("pets-checked.csv", store.toCSV(R.map((r) => ({
+    row: r.pet.row, name: r.pet.Name || r.pet.id, dog_or_cat: r.pet.Type === 1 ? "dog" : "cat", needs_boost: r.res.needsHelp ? "yes" : "no",
+    wait_percentile: r.pct, photos: r.photos, usable_photos: r.ok, photo_issues: r.issues.join("; "), to_improve: r.tips.join("; "),
+    campaign_started: r.started ? "yes" : "no" })),
+    ["row", "name", "dog_or_cat", "needs_boost", "wait_percentile", "photos", "usable_photos", "photo_issues", "to_improve", "campaign_started"]));
+  if (e.target.id === "bk-start") {
+    const todo = R.filter((r) => r.tick && !r.started);
+    if (!todo.length) { toast("Tick at least one pet."); return; }
+    e.target.disabled = true;
+    let lost = 0;
+    for (const r of [...todo].reverse()) {  // reverse: the first row ends up at the top of the list
+      const id = store.uid(), info = infoOf(r.pet);
+      let coverId = null;
+      if (r.cover) { coverId = "cover:" + id; try { await store.putImage(coverId, await blobToDataURL(r.cover)); } catch { lost++; } }
+      S.pets.unshift({ id, name: r.pet.Name || r.pet.id || "Unnamed friend", type: r.pet.Type, info, facts: facts(info), needsHelp: r.res.needsHelp,
+        riskPct: r.pct, createdAt: Date.now(), adopted: false, goalDays: 30, coverId });
+      r.started = true;
+    }
+    persist(); bulkResults();
+    toast(`Started ${todo.length} campaign${todo.length === 1 ? "" : "s"}: see the Campaigns tab.${lost ? ` ${lost} photo(s) could not be saved in this browser.` : ""}`, 5000);
+  }
+});
+$("#bulk-template").addEventListener("click", () => store.download("marginal-paw-pets-template.csv", templateCSV()));
+$("#bulk-input").addEventListener("change", (e) => { bulkAdd(e.target.files); e.target.value = ""; });
+$("#bulk-folder").addEventListener("change", (e) => { bulkAdd(e.target.files); e.target.value = ""; });
+const bdrop = $("#bulk-drop");
+["dragenter", "dragover"].forEach((ev) => bdrop.addEventListener(ev, (e) => { e.preventDefault(); bdrop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => bdrop.addEventListener(ev, (e) => { e.preventDefault(); bdrop.classList.remove("over"); }));
+bdrop.addEventListener("drop", (e) => bulkAdd(e.dataTransfer.files));
+
 // ---- campaigns ----
 let openId = null, giftPet = null;
 const petGifts = (id) => store.counted(S).filter((g) => g.petId === id);
@@ -317,7 +515,88 @@ function renderCampaigns() {
   }).join("");
   const p = S.pets.find((x) => x.id === openId);
   $("#campaign-view").innerHTML = p ? campaignHTML(p) : "";
+  renderMulti();
 }
+
+// ---- several pets at once: one group picture, one caption, all cards in a ZIP, or the phone's share sheet ----
+const multiSel = new Set();
+let multiFiles = null;
+const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] }); } catch { return false; } };
+function renderMulti() {
+  const pets = S.pets.filter((p) => !p.adopted);
+  $("#multi-card").classList.toggle("hidden", pets.length < 2);
+  for (const id of [...multiSel]) if (!pets.some((p) => p.id === id)) multiSel.delete(id);
+  if (!$("#multi-lang").dataset.touched) $("#multi-lang").value = S.shelter.lang || "en";
+  $("#multi-pick").innerHTML = pets.map((p) => { const c = coverOf(p); return `<label><span class="row" style="gap:.3rem"><input type="checkbox" data-mp="${p.id}" ${multiSel.has(p.id) ? "checked" : ""}>
+    <b>${esc(p.name)}</b></span>${c ? `<img src="${c}" alt="">` : '<img alt="">'}${p.needsHelp ? '<span class="small warn">needs a boost</span>' : ""}</label>`; }).join("");
+  $("#multi-share").classList.toggle("hidden", !canShareFiles());
+}
+const multiChosen = () => S.pets.filter((p) => multiSel.has(p.id) && !p.adopted);
+const cardFor = (p, format, lang) => sponsorCard({ pet: { name: p.name, factsText: p.info ? facts(p.info, lang) : p.facts }, coverSrc: coverOf(p),
+  qrSrc: real() ? store.images.get("qr") || null : null, shelter: { name: S.shelter.name, handle: S.shelter.handle },
+  costPerDay: Number(S.shelter.costPerDay) || 0, simulated: !real(), format, lang });
+$("#multi-lang").addEventListener("change", (e) => { e.target.dataset.touched = "1"; multiFiles = null; });
+$("#multi-pick").addEventListener("change", (e) => { const id = e.target.dataset.mp; if (!id) return; e.target.checked ? multiSel.add(id) : multiSel.delete(id); multiFiles = null; });
+$("#multi-card").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || (!b.id.startsWith("multi-") && !b.dataset.multi)) return;
+  const out = $("#multi-out"), lang = $("#multi-lang").value, cost = Number(S.shelter.costPerDay) || 0;
+  if (b.id === "multi-boost" || b.id === "multi-all" || b.id === "multi-none") {
+    multiSel.clear(); multiFiles = null;
+    if (b.id !== "multi-none") S.pets.filter((p) => !p.adopted && (b.id === "multi-all" || p.needsHelp)).forEach((p) => multiSel.add(p.id));
+    renderMulti(); return;
+  }
+  const chosen = multiChosen();
+  if (b.dataset.multi || b.id === "multi-caption") {
+    if (chosen.length < 2) { toast("Tick at least 2 pets."); return; }
+    if (chosen.length > 6 && b.dataset.multi) toast("One picture shows the first 6 ticked pets.");
+  } else if (!chosen.length) { toast("Tick at least one pet."); return; }
+  if (b.dataset.multi) {
+    const fmt = b.dataset.multi, six = chosen.slice(0, 6);
+    const c = await groupCard({ pets: six.map((p) => ({ name: p.name, factsText: p.info ? facts(p.info, lang) : p.facts, coverSrc: coverOf(p) })),
+      qrSrc: real() ? store.images.get("qr") || null : null, shelter: { name: S.shelter.name, handle: S.shelter.handle }, costPerDay: cost, simulated: !real(), format: fmt, lang });
+    const url = await canvasToBlobURL(c);
+    out.innerHTML = `<img class="preview" style="max-width:${fmt === "story" ? 240 : 300}px" src="${url}" alt="Picture of ${six.length} pets">
+      <br><a class="btn small" download="pets-${six.length}-${fmt}-${lang}.png" href="${url}">Download picture</a>`;
+  } else if (b.id === "multi-caption") {
+    out.innerHTML = ["en", "ms"].map((l) => `<div class="cap"><label class="f">${l === "en" ? "English" : "Bahasa Malaysia (please check the wording)"}
+      <textarea rows="12">${esc(groupCaption({ pets: chosen, how: howInfo(), cost, lang: l }))}</textarea></label>
+      <button class="btn small" data-copy type="button">Copy</button></div>`).join("");
+  } else if (b.id === "multi-zip") {
+    b.disabled = true;
+    const ZMAX = 50;  // about 25 MB of cards: phones run out of memory with much more in one file
+    if (chosen.length > ZMAX) toast(`One ZIP holds the first ${ZMAX} ticked pets. Untick them and make another ZIP for the rest.`, 6000);
+    const zipPets = chosen.slice(0, ZMAX);
+    try {
+      const enc = new TextEncoder(), files = [], caps = [];
+      for (const [i, p] of zipPets.entries()) {
+        out.innerHTML = `<p class="small">Making cards: ${i + 1} of ${zipPets.length}...</p>`;
+        for (const fmt of ["feed", "story"]) {
+          const blob = await canvasToBlob(await cardFor(p, fmt, lang), "image/jpeg", 0.92);
+          files.push({ name: `${String(i + 1).padStart(2, "0")}-${fileSafe(p.name)}-${fmt}.jpg`, data: new Uint8Array(await blob.arrayBuffer()) });
+        }
+        caps.push(`===== ${p.name} =====\n\n${sponsorCaption({ pet: p, how: howInfo(), cost, lang: "en" })}\n\n--- Bahasa Malaysia ---\n\n${sponsorCaption({ pet: p, how: howInfo(), cost, lang: "ms" })}\n`);
+      }
+      files.push({ name: "captions.txt", data: enc.encode("﻿" + caps.join("\n\n")) });
+      store.download(`marginal-paw-cards-${todayISO()}.zip`, zipBlob(files));
+      out.innerHTML = `<p class="small ok">✓ ZIP ready: ${zipPets.length} pet${zipPets.length === 1 ? "" : "s"}, a feed post (4:5) and a story (9:16) for each, plus captions.txt.</p>`;
+    } catch (err) { console.error(err); out.innerHTML = `<p class="small warn">Could not make the ZIP: ${esc(err.message)}</p>`; }
+    finally { b.disabled = false; }
+  } else if (b.id === "multi-share") {
+    if (!multiFiles) {  // make the pictures first; sharing needs a fresh tap
+      b.disabled = true;
+      const list = chosen.slice(0, 10); multiFiles = [];
+      for (const [i, p] of list.entries()) {
+        out.innerHTML = `<p class="small">Making cards: ${i + 1} of ${list.length}...</p>`;
+        multiFiles.push(new File([await canvasToBlob(await cardFor(p, "feed", lang))], `${fileSafe(p.name)}.png`, { type: "image/png" }));
+      }
+      b.disabled = false;
+      out.innerHTML = `<p class="small">${multiFiles.length} card${multiFiles.length === 1 ? "" : "s"} ready${chosen.length > 10 ? " (the first 10; use the ZIP for more)" : ""}. Press <b>Share the cards…</b> again to choose WhatsApp, Instagram or another app.</p>`;
+      return;
+    }
+    try { await navigator.share({ files: multiFiles, title: S.shelter.name || "Pets waiting for a home" }); }
+    catch (err) { if (err.name !== "AbortError") toast("This app could not take the pictures. Try the ZIP instead.", 5000); }
+  }
+});
 function howToGiveHTML(nm) {
   const qr = store.images.get("qr"), sh = S.shelter;
   if (!qr && !sh.payLink && !sh.payText)

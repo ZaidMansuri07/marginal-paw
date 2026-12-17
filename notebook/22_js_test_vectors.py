@@ -11,6 +11,7 @@ import os, sys, json, math, glob
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
+EMB = os.environ.get("BACKBONE", "dinov2_s")  # stu_<tag> = the distilled small photo model (steps 28, 31)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adoption_common as ac
@@ -88,14 +89,14 @@ def tree_predict(row):  # copied unchanged from step 19 (verified vs LightGBM)
 
 # per-photo embeddings in photo-number order
 names, embs = [], []
-for f in sorted(glob.glob(DATA + r"\dinov2_s_adoption_parts\part_*.npy")):
+for f in sorted(glob.glob(DATA + "\\" + EMB + r"_adoption_parts\part_*.npy")):
     embs.append(np.load(f)); names += open(f[:-4] + ".txt").read().split()
 E = np.concatenate(embs)
 by_pet = {}
 for i, nm in enumerate(names):
     pid, num = nm.rsplit("-", 1)
     by_pet.setdefault(pid, []).append((int(num.split(".")[0]), i))
-pawp_ref, Emean, Emax, has_photo = ac.photo_features(df, "dinov2_s_adoption_parts", "dinov2_s_ridge_clean.npz")
+pawp_ref, Emean, Emax, has_photo = ac.photo_features(df, f"{EMB}_adoption_parts", f"{EMB}_ridge_clean.npz")
 
 rng = np.random.RandomState(7)
 pick = list(rng.choice(len(df), N, replace=False))

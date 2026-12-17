@@ -26,6 +26,22 @@
     <ol class="steps small"><li>Add photos and details</li><li>Start a sponsor campaign</li><li>Post the card and caption</li>
       <li>Record gifts that arrive</li><li>Post a thank-you</li></ol>
 
+    <details class="card" id="bulk-card">
+      <summary><b>Many pets? Add them all at once</b> <span class="small muted">(a spreadsheet + photos, for shelters)</span></summary>
+      <ol class="small">
+        <li>Fill in our template, one row per pet (or use your own sheet with similar column names). Save it as CSV
+          (Excel: File, Save As, CSV. Google Sheets: File, Download, CSV).</li>
+        <li>Name each photo after its pet (<code>Milo.jpg</code>, <code>Milo 2.jpg</code>), or write the file names in the "photos" column.</li>
+        <li>Choose the CSV and all the photos together. Every pet is checked on this device; nothing is uploaded.</li>
+      </ol>
+      <p class="row"><button class="btn small" id="bulk-template" type="button">Download the template (CSV)</button></p>
+      <label class="drop" id="bulk-drop"><input type="file" id="bulk-input" accept=".csv,text/csv,image/*" multiple>
+        <span>📄 📷 <b>Choose the CSV and the photos</b> or drop them here</span></label>
+      <p class="small"><label class="btn small" for="bulk-folder" style="cursor:pointer">Or choose a whole folder</label>
+        <input type="file" id="bulk-folder" webkitdirectory multiple class="hidden"></p>
+      <div id="bulk-out" aria-live="polite"></div>
+    </details>
+
     <div class="card">
       <h2>1. Photos</h2>
       <label class="drop" id="drop"><input type="file" id="photo-input" accept="image/*" multiple>
@@ -72,6 +88,20 @@
     <h1>Sponsor campaigns</h1>
     <p class="lead" id="camp-lead">What donors would see (demo). Each gift pays for food and care while a pet waits for a home.</p>
     <div id="campaign-view"></div>
+    <details class="card hidden" id="multi-card">
+      <summary><b>Share several pets at once</b> <span class="small muted">(one picture, one caption, or all cards in one file)</span></summary>
+      <p class="small muted">Tick the pets. One picture shows up to 6; the ZIP and Share buttons take any number.</p>
+      <p class="row small"><button class="btn small" id="multi-boost" type="button">Tick pets that need a boost</button>
+        <button class="btn small" id="multi-all" type="button">Tick all</button><button class="btn small" id="multi-none" type="button">Clear</button>
+        <select id="multi-lang" aria-label="Language of the pictures"><option value="en">English</option><option value="ms">Bahasa Malaysia</option></select></p>
+      <div id="multi-pick" class="multi-pick"></div>
+      <p class="row"><button class="btn small" data-multi="feed" type="button">One picture (feed 4:5)</button>
+        <button class="btn small" data-multi="story" type="button">One picture (story 9:16)</button>
+        <button class="btn small" id="multi-caption" type="button">One caption</button>
+        <button class="btn small" id="multi-zip" type="button">Each pet's card, all in one ZIP</button>
+        <button class="btn small hidden" id="multi-share" type="button">Share the cards…</button></p>
+      <div id="multi-out" aria-live="polite"></div>
+    </details>
     <div id="campaign-list" class="camp-list"></div>
     <p id="no-campaigns" class="muted">No campaigns yet. Add a pet and press "Start a sponsor campaign".</p>
   </section>
@@ -159,14 +189,24 @@
 
 <footer>
   <details><summary>How this works, and its limits</summary>
-    <p><b>Photo model:</b> DINOv2-small (Meta, Apache-2.0), compressed to 22.6 MB and run inside your browser. It is downloaded
-      once, then cached. Your photos never leave your device.</p>
+    <p><b>Photo model:</b> a small TinyViT-5M (Microsoft, MIT licence) that we taught to give the same photo numbers as
+      DINOv2-small (Meta, Apache-2.0), plus its own wrong-photo check. 8.9 MB, run inside your browser. It is downloaded once,
+      then cached. Your photos never leave your device.</p>
     <p><b>Best cover photo:</b> ranks your photos by predicted appeal. On photos it never saw, it picks the more popular of two
       photos about 67% of the time (a coin flip is 50%), so treat it as a helpful second opinion.</p>
     <p><b>"Needs a boost":</b> a model trained on 14,993 past Malaysian listings (2018) flags the 20% most likely to wait 100+ days.
       Tested on rescuers it never saw: 60% of flagged pets really waited that long, against 28% at random. It is a ranking of
       patterns in past listings, not a judgement of the pet and not a promise. It often misses kittens who end up waiting.</p>
-    <p><b>Pet check:</b> warns when it cannot see a cat or dog (it never blocks you).</p>
+    <p><b>Pet check:</b> warns when it cannot see a cat or dog, or when the picture looks like a drawing, toy, statue or
+      another animal (it never blocks you). On pictures it never saw it warned on about 97 of 100 drawings and toys, 96 of 100
+      other animals and 97 of 100 pictures with no animal, and on about 6 in 1,000 real listing photos. It also warned on about 6 in 10 computer-made (AI) pet
+      pictures we tried, but it is not an AI detector: no warning does not prove a photo is real.</p>
+    <p><b>Dark or blurry photo:</b> a hint, never a block. "Dark" means even the brightest parts of the photo are dim.
+      "Blurry" was learned from 9,912 photos that people marked as blurry: on photos it never saw, 6 of 10 photos it warns about
+      were marked blurry, and it catches about a third of blurry photos, so it stays quiet when unsure.</p>
+    <p><b>Many pets at once:</b> a shelter can load a spreadsheet (CSV) and a folder of photos. Every pet is checked on this
+      device, the best photo of each becomes its cover, and campaigns start for the pets you tick. Several pets can then be
+      shared as one picture, one caption, or all cards in one ZIP file.</p>
     <p><b>Money:</b> in demo mode the give buttons are simulated. In real pilot mode donors pay the shelter directly (its own QR,
       bank or link) and the shelter records each gift here. Marginal Paw never holds or moves money.</p>
     <p><b>Your data:</b> stays in this browser (no account, no server). Donor names appear only if the donor agreed.</p>
@@ -182,14 +222,14 @@
       <tr><td>Our cut of gifts</td><td>RM 0 (0%): donors pay you directly.</td></tr>
       <tr><th>Total</th><th>RM 0 (still RM 0 at 100,000 users)</th></tr>
     </table>
-    <p><b>Data your device downloads</b> (measured 16 Dec 2026):</p>
+    <p><b>Data your device downloads</b> (measured 16-17 Dec 2026):</p>
     <table class="mini">
       <tr><td>First visit</td><td>1.7 MB</td></tr>
-      <tr><td>First time you add photos (once)</td><td>about 23 MB: the photo model. About 6 seconds on fast Wi-Fi in our tests; longer on weak mobile data.</td></tr>
+      <tr><td>First time you add photos (once)</td><td>about 11 MB: the photo model and its engine. About 3 seconds on fast Wi-Fi (estimated from our 16 Dec test speed); longer on weak mobile data.</td></tr>
       <tr><td>Later visits</td><td>about 0.01 MB</td></tr>
       <tr><td>Each photo</td><td>0 MB: photos never leave your device.</td></tr>
     </table>
-    <p>On mobile data the one-time 25 MB (first visit plus photo model) costs about 0.5 to 1.6 sen (2026 prepaid plans, about RM 0.18 to 0.63 per GB; an estimate).
+    <p>On mobile data the one-time 13 MB (first visit plus photo model) costs about 0.2 to 0.8 sen (2026 prepaid plans, about RM 0.18 to 0.63 per GB; an estimate).
       Donors do not need to open this app: they only see your picture card.</p>
     <p><b>Money raised</b> per 1,000 people who see a card = 1,000 &times; share who give &times; average gift, minus your bank's fee.
       We have no measured numbers yet, so we do not guess one. Try your own ranges in "Next 10 months" on the Shelter dashboard.

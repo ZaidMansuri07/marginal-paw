@@ -152,4 +152,52 @@ export async function sponsorCard({ pet, coverSrc, qrSrc, shelter = {}, costPerD
   return c;
 }
 
+// Several pets on one picture (2-6), for shelters that post a weekly "who is waiting" round-up.
+// pets: [{ name, factsText, coverSrc }]. Same safe zones as the single card.
+const GT = {
+  en: { title: "Waiting for a home", cta: "Sponsor one of them", every: "Every gift goes to food, vet care and shelter.",
+    day: (rm, d) => `RM ${rm} = ${d} day${d === 1 ? "" : "s"} of food & care for one pet` },
+  ms: { title: "Menunggu rumah", cta: "Taja salah seekor", every: "Setiap sumbangan untuk makanan, rawatan dan tempat tinggal.",
+    day: (rm, d) => `RM ${rm} = ${d} hari makanan & penjagaan untuk seekor haiwan` },
+};
+const GLAYOUT = {
+  story: { W: 1080, H: 1920, titleY: 340, gridY: 390, gridB: 1290, ctaY: 1400, itemY: 1462, qr: 250, qrY: 1340, footY: 1650, band: true },
+  feed: { W: 1080, H: 1350, titleY: 118, gridY: 160, gridB: 1000, ctaY: 1090, itemY: 1146, qr: 210, qrY: 1050, footY: 1300 },
+};
+export async function groupCard({ pets, qrSrc, shelter = {}, costPerDay, simulated, format = "feed", lang = "en" }) {
+  const L = GT[lang] || GT.en, K = GLAYOUT[format] || GLAYOUT.feed, list = pets.slice(0, 6), n = list.length;
+  const { W, H } = K, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = SOFT; g.fillRect(0, 0, W, H);
+  g.fillStyle = ACCENT; g.fillRect(0, 0, W, 18);
+  const titleW = simulated && K.titleY < 200 ? W - 80 - 80 - 300 - 30 : W - 160;  // keep clear of the DEMO stamp (top right)
+  g.fillStyle = INK; g.textAlign = "left"; fitLine(g, L.title, 80, K.titleY, titleW, 800, 72, 44);
+  const cols = n >= 5 ? 3 : 2, rows = Math.ceil(n / cols), gap = 24, labelH = cols === 3 ? 96 : 108;
+  const tileW = (W - 160 - gap * (cols - 1)) / cols;
+  const photoH = Math.min(tileW, (K.gridB - K.gridY - rows * labelH - gap * (rows - 1)) / rows);
+  const imgs = await Promise.all(list.map((p) => (p.coverSrc ? loadImg(p.coverSrc).catch(() => null) : null)));
+  list.forEach((p, i) => {
+    const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols), col = i % cols;
+    const rowW = inRow * tileW + (inRow - 1) * gap, x0 = (W - rowW) / 2 + col * (tileW + gap), y0 = K.gridY + r * (photoH + labelH + gap);
+    g.save(); roundRect(g, x0, y0, tileW, photoH, 22); g.clip();
+    if (imgs[i]) cover(g, imgs[i], x0, y0, tileW, photoH); else { g.fillStyle = "#f0e4d6"; g.fillRect(x0, y0, tileW, photoH); }
+    g.restore();
+    g.fillStyle = INK; fitLine(g, p.name || "Friend", x0 + 4, y0 + photoH + 48, tileW - 8, 800, cols === 3 ? 40 : 48, 26);
+    g.fillStyle = MUTED; fitLine(g, p.factsText || "", x0 + 4, y0 + photoH + 90, tileW - 8, 500, cols === 3 ? 25 : 30, 20);
+  });
+  let qrImg = null;
+  if (qrSrc) { try { qrImg = await loadImg(qrSrc); } catch { /* skip */ } }
+  const qx = W - 80 - K.qr, textW = qrImg ? qx - 18 - 40 - 80 : W - 160;
+  g.fillStyle = ACCENT; fitLine(g, L.cta, 80, K.ctaY, textW, 800, 54, 34);
+  g.fillStyle = INK; g.font = `500 34px ${FONT}`;
+  wrap(g, costPerDay > 0 ? L.day(10, Math.floor(100 / costPerDay) / 10) : L.every, 80, K.itemY, textW, 44, 3);
+  if (qrImg) drawQR(g, qrImg, qx, K.qrY, K.qr, (T[lang] || T.en).scan);
+  const foot = [shelter.name, shelter.handle].filter(Boolean).join("  ·  ");
+  if (foot) { g.fillStyle = MUTED; fitLine(g, foot, 80, K.footY, qrImg ? qx - 18 - 30 - 80 : W - 160, 500, 32, 22); }
+  if (K.band) { g.fillStyle = ACCENT; g.fillRect(0, H - 18, W, 18); }
+  if (simulated) demoStamp(g, W, (T[lang] || T.en).demo);
+  return c;
+}
+
+export const canvasToBlob = (c, type = "image/png", q) => new Promise((r) => c.toBlob(r, type, q));
 export const canvasToBlobURL = (c) => new Promise((r) => c.toBlob((b) => r(URL.createObjectURL(b)), "image/png"));
