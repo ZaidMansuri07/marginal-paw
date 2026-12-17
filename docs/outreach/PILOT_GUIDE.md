@@ -2,9 +2,7 @@
 
 Thank you for trying StillHere. This page has everything you need. Setup takes about 10 minutes, and each pet about 5.
 
-Link: https://marginal-paw.pages.dev   Questions: [your contact]
-
-StillHere was called Marginal Paw until December 2026. The link still has the old name.
+Link: https://stillhere-sheltershub.pages.dev   Questions: [your contact]
 
 ## Setup (once, about 10 minutes)
 

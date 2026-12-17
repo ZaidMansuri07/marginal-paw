@@ -10,11 +10,13 @@
 // Why: on 16 Dec 2026 this site's free host sent the model at ~40 KB/s to one tester (10+ min), while
 // jsDelivr ran at ~3.7 MB/s on the same connection.
 const ORT_DIR = new URL("../vendor/ort/", import.meta.url).href;
-const CDN_MODEL = "https://cdn.jsdelivr.net/gh/ZaidMansuri07/marginal-paw@model-v2/cdn/tinyvit5m_kind_int8.onnx";
+// The repo was renamed from marginal-paw to stillhere on 17 Dec 2026; the old path still works and stays as a fallback.
+const CDN_MODEL = "https://cdn.jsdelivr.net/gh/ZaidMansuri07/stillhere@model-v2/cdn/tinyvit5m_kind_int8.onnx";
+const CDN_MODEL_OLD = "https://cdn.jsdelivr.net/gh/ZaidMansuri07/marginal-paw@model-v2/cdn/tinyvit5m_kind_int8.onnx";
 const ASSETS = {
   model: { bytes: 8887111, sha256: "fb3f56c635264ec9e9f3f6bd71de17a7531f96c9a99a6f0e6f330dfa92c06914",
     local: new URL("../models/tinyvit5m_kind_int8.onnx", import.meta.url).href,
-    cdn: [CDN_MODEL] },
+    cdn: [CDN_MODEL, CDN_MODEL_OLD] },
   wasm: { bytes: 14848852, sha256: "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
     local: ORT_DIR + "ort-wasm-simd-threaded.wasm",
     cdn: ["https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm"] },

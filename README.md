@@ -3,12 +3,12 @@
 **A free web tool for Malaysian shelters and rescuers. It finds the pets likely to still be waiting after 100 days,
 on the day they are listed, and helps raise money for their care.**
 
-Earlier name: Marginal Paw. The repository and the app link keep the old name.
+Earlier name: Marginal Paw. The old app link and repository link forward to the new ones.
 
 Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good).
 Not affiliated with PetFinder.my.
 
-Live app: **https://marginal-paw.pages.dev** (works on a phone; nothing to install, no account).
+Live app: **https://stillhere-sheltershub.pages.dev** (works on a phone; nothing to install, no account).
 Tap "Try it with a sample pet" to see the whole flow with a made-up cat and simulated gifts.
 
 ## What it does for a shelter
@@ -92,7 +92,7 @@ multi-threaded WebAssembly and a strict content security policy.
 
 1. `python tools/build_dist.py`
 2. Cloudflare dashboard: Workers & Pages, Create, Pages, **Upload assets**, choose the `dist/` folder.
-   Or with the CLI: `npx wrangler pages deploy dist --project-name marginal-paw`
+   Or with the CLI: `npx wrangler pages deploy dist --project-name stillhere-sheltershub`
 3. Open the site and check that "Photo model ready ... (4 threads)" appears after adding a photo.
 
 GitHub Pages is not suitable: it cannot send the cross-origin isolation headers.

@@ -1,6 +1,6 @@
 # Pilot kit: testing StillHere with real Malaysian shelters
 
-StillHere was called Marginal Paw until December 2026. The repository and the app link keep the old name.
+StillHere was called Marginal Paw until December 2026. The old app link and repository link forward to the new ones.
 
 Goal: 3-6 shelters or rescuers use the app for 2 weeks with a few of their own pets, then tell us what worked.
 We report what happened as it happened (how many used it, what they posted, what they said). We do **not** claim

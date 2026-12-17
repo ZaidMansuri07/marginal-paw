@@ -16,8 +16,8 @@ suggests the best cover photo, and makes sponsor posts with the shelter's own Du
 the money buys. No server: photos and data stay on the device,
 and donors pay the shelter directly.
 
-- App: https://marginal-paw.pages.dev
-- Code (Apache-2.0): https://github.com/ZaidMansuri07/marginal-paw
+- App: https://stillhere-sheltershub.pages.dev
+- Code (Apache-2.0): https://github.com/ZaidMansuri07/stillhere
 
 We would like to invite a few Malaysian shelters and rescuers to try it for two weeks and tell us what works.
 How we plan to keep it within the rules:
