@@ -5,9 +5,9 @@ and refuse others. Keep every signed or submitted form in your private notes.
 
 ---
 
-**Marginal Paw pilot: permission to mention your shelter**
+**StillHere pilot: permission to mention your shelter**
 
-Marginal Paw is a free, open-source tool made by [your full name] for the PetFinder.my "AI Fur Good" hackathon
+StillHere is a free, open-source tool made by [your full name] for the PetFinder.my "AI Fur Good" hackathon
 on Kaggle. The entry (a written report and a short video) will be **public** on Kaggle and may be seen by
 anyone, including the judges.
 
@@ -23,7 +23,7 @@ Please tick YES or NO for each:
 | 2 | Show screenshots of the app or of sponsor cards made with your pet photos | ☐ | ☐ |
 | 3 | Quote what you told us, **with** your shelter's name | ☐ | ☐ |
 | 4 | Quote what you told us, **without** any name ("a rescuer in Selangor said...") | ☐ | ☐ |
-| 5 | Share numbers you choose to give us (campaigns made, gifts recorded, total RM) | ☐ | ☐ |
+| 5 | Share numbers you choose to give us (sponsor posts made, gifts recorded, total RM) | ☐ | ☐ |
 
 - We will show you the exact text, pictures and numbers before we publish them, and change or remove anything
   you do not like.
@@ -38,7 +38,7 @@ Date: __________   Signature or "I agree" typed: ______________________
 
 **Borang persetujuan (Bahasa Malaysia)**
 
-Marginal Paw ialah alat percuma dan sumber terbuka yang dibina oleh [nama penuh anda] untuk hackathon
+StillHere ialah alat percuma dan sumber terbuka yang dibina oleh [nama penuh anda] untuk hackathon
 PetFinder.my "AI Fur Good" di Kaggle. Penyertaan ini (laporan bertulis dan video pendek) akan **terbuka kepada
 umum** di Kaggle dan boleh dilihat oleh sesiapa sahaja, termasuk para hakim.
 

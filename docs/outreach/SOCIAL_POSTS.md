@@ -9,9 +9,9 @@ people's posts. Pilot shelter photos only with their consent form (item 2).
 
 ## Account
 
-- **Name:** Marginal Paw
+- **Name:** StillHere
 - **Bio (150 characters max):**
-  `Free open-source tool for Malaysian shelters: better cover photos + sponsor cards with your own DuitNow QR. 🐾 Hackathon project`
+  `Free open-source tool for Malaysian shelters. Finds pets likely to wait 100+ days and makes sponsor posts with your own DuitNow QR.`
 - **Link:** the app link
 - **Highlight covers:** "How it works", "Privacy", "Shelters"
 
@@ -19,7 +19,7 @@ people's posts. Pilot shelter photos only with their consent form (item 2).
 
 Slide text:
 1. "Some pets wait months for a home. Their care still costs money every day."
-2. "Marginal Paw spots the pets most likely to wait longest, using 14,993 past Malaysian listings."
+2. "StillHere spots the pets most likely to wait 100 days or more, using 14,993 past Malaysian listings."
 3. "It picks the photo people are most likely to love as the cover."
 4. "It makes ready-to-post story and feed pictures with the shelter's own DuitNow QR."
 5. "Free. No account. Photos never leave your phone. Donors pay the shelter directly."
@@ -40,7 +40,7 @@ Caption (BM):
 
 ## Post 2: "Is my data safe?" (single image or story)
 
-> Where does my data go? Nowhere. Marginal Paw has no server and no account. Your pets, gifts and donor names
+> Where does my data go? Nowhere. StillHere has no server and no account. Your pets, gifts and donor names
 > stay in your phone's browser. Download a backup each week. We never see your data and never touch money.
 
 ## Post 3: Call for pilot shelters (story)

@@ -10,9 +10,10 @@ Purpose: be open about the pilot, check it is fine with the hosts, and share som
 
 Hi everyone,
 
-Our entry, Marginal Paw, is a free in-browser tool for shelters: it suggests the best cover photo, flags pets
-likely to wait longest for a home (trained on the Adoption Prediction data, validated on rescuers it never saw),
-and makes sponsor pictures with the shelter's own DuitNow QR. No server: photos and data stay on the device,
+Our entry, StillHere (earlier name: Marginal Paw), is a free in-browser tool for shelters. It flags pets likely to
+wait 100 days or more for a home (trained on the Adoption Prediction data, validated on rescuers it never saw),
+suggests the best cover photo, and makes sponsor posts with the shelter's own DuitNow QR and a priced list of what
+the money buys. No server: photos and data stay on the device,
 and donors pay the shelter directly.
 
 - App: https://marginal-paw.pages.dev

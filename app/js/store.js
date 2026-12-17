@@ -4,8 +4,8 @@
 // "real" (the shelter records gifts it really received through its own QR / bank / link). Apache-2.0.
 const KEY = "marginal-paw-v1";
 const blank = () => ({
-  shelter: { name: "", costPerDay: null, handle: "", payLink: "", payText: "", lang: "en" },
-  mode: "demo", pets: [], gifts: [], version: 2,
+  shelter: { name: "", costPerDay: null, handle: "", payLink: "", payText: "", lang: "en", taxStatus: "none" },
+  mode: "demo", pets: [], gifts: [], version: 3,
 });
 
 export function load() {
@@ -114,7 +114,7 @@ export function backup(s) {
 export function parseBackup(text) {
   const b = JSON.parse(text);
   if (b?.app !== "marginal-paw" || b.kind !== "backup" || !b.state || !Array.isArray(b.state.pets) || !Array.isArray(b.state.gifts))
-    throw new Error("this is not a Marginal Paw backup file");
+    throw new Error("this is not a StillHere backup file");
   const imgs = Object.entries(b.images || {}).filter(([k, v]) => typeof k === "string" && typeof v === "string" && v.startsWith("data:image/"));
   const base = blank();
   return { state: { ...base, ...b.state, shelter: { ...base.shelter, ...(b.state.shelter || {}) } }, images: imgs };

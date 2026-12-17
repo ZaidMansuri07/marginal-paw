@@ -1,4 +1,4 @@
-# What Marginal Paw costs a shelter
+# What StillHere costs a shelter
 
 Checked 16 Dec 2026. Fees change often, and several numbers below come from third-party
 blogs. **A shelter must confirm the fee with its own bank or gateway before relying on it.**
@@ -10,7 +10,7 @@ This page gives no financial advice. It only shows what is publicly listed.
 |---|---|---|
 | Hosting (Cloudflare Pages, free plan) | RM 0 | Static files only. No server, no database. Free plan: 25 MiB max per file, 20,000 files per site ([limits](https://developers.cloudflare.com/pages/platform/limits/), [changelog](https://developers.cloudflare.com/changelog/product/pages/)). Our largest file is 22.6 MB. |
 | Model running (AI) | RM 0 | The photo model and the adoption model run **inside the visitor's browser**. No cloud GPU, no API key, no per-photo bill. |
-| Data storage | RM 0 | Campaigns, gifts and settings stay in the shelter's own browser (`localStorage`). Backup = a JSON file the shelter downloads. |
+| Data storage | RM 0 | Pets, gifts and settings stay in the shelter's own browser (`localStorage`). Backup = a JSON file the shelter downloads. |
 | First visit download | 1.7 MB, plus about 23 MB once when photos are first added | The photo model and the WASM engine come from jsDelivr (20.4 MB + 2.8 MB as sent). If this site's own copy wins the race, it is 22.6 MB + 3.6 MB. Cached after that. |
 
 Measured on the live site on 16 Dec 2026 (bytes as sent over the network). See section 2 for the full numbers.
@@ -75,7 +75,7 @@ The pilot will replace the made-up inputs with real ones from the shelter's own 
 
 ## 3. Taking gifts: the shelter's own payment method
 
-Marginal Paw **never holds money**. Each shelter adds its own DuitNow QR picture or its own
+StillHere **never holds money**. Each shelter adds its own DuitNow QR picture or its own
 payment link. The donor pays the shelter directly. The shelter then records the gift in the app.
 
 So the only fee is whatever the shelter's bank or gateway already charges.

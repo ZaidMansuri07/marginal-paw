@@ -1,18 +1,18 @@
-# Privacy: what Marginal Paw keeps, and where
+# Privacy: what StillHere keeps, and where
 
 Plain version for shelters, rescuers and donors. Last updated 16 Dec 2026.
 
 ## Short answer
 
-Marginal Paw has **no server, no account and no database of its own**. The website is a set of files.
+StillHere has **no server, no account and no database of its own**. The website is a set of files.
 Everything you type or upload stays **in the browser on your device**.
 
 ## What stays on your device
 
 | What | Where | Who can see it |
 |---|---|---|
-| Pet photos you add | Analysed in your browser. The cover photo of a campaign is saved in your browser (IndexedDB). | Only you, on this device |
-| Listing details, campaigns | Your browser (localStorage) | Only you |
+| Pet photos you add | Analysed in your browser. The cover photo of a pet you raise money for is saved in your browser (IndexedDB). | Only you, on this device |
+| Listing details, item lists, receipt photos | Your browser (localStorage) | Only you |
 | Gifts you record, donor names, private notes | Your browser (localStorage) | Only you |
 | Your DuitNow QR picture, payment link, handle | Your browser | Only you, until you post a card |
 | Backup file | A file you download | Whoever you give it to |
@@ -36,16 +36,16 @@ Nothing else is sent anywhere. Photos are never uploaded.
 
 ## Money
 
-Marginal Paw never receives, holds or moves money. Donors pay the shelter directly using the shelter's own
+StillHere never receives, holds or moves money. Donors pay the shelter directly using the shelter's own
 QR code, bank account or payment link. The shelter types each gift into the app afterwards.
 
 ## Deleting
 
-Shelter dashboard, "Delete everything in this browser" removes all pets, gifts, pictures and settings from
+Shelter tab, "Delete everything in this browser" removes all pets, gifts, pictures and settings from
 this browser. Clearing your browser's site data does the same. Backup files you downloaded are yours to delete.
 
 ## Pilot shelters
 
-If you test Marginal Paw with us, we only see what you choose to send us (feedback form answers, screenshots,
+If you test StillHere with us, we only see what you choose to send us (feedback form answers, screenshots,
 or numbers you share). We will not publish your shelter's name, photos or quotes without your written OK
 (see the consent form in the pilot kit).

@@ -1,28 +1,38 @@
-# Marginal Paw
+# StillHere
 
-**A free web tool that helps Malaysian shelters and rescuers raise money for the pets who wait longest.**
+**A free web tool for Malaysian shelters and rescuers. It finds the pets likely to still be waiting after 100 days,
+on the day they are listed, and helps raise money for their care.**
+
+Earlier name: Marginal Paw. The repository and the app link keep the old name.
 
 Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good).
 Not affiliated with PetFinder.my.
 
 Live app: **https://marginal-paw.pages.dev** (works on a phone; nothing to install, no account).
+Tap "Try it with a sample pet" to see the whole flow with a made-up cat and simulated gifts.
 
 ## What it does for a shelter
 
-1. **Add a pet**: photos and the usual listing details.
+1. **Add a pet**: photos, the usual listing details, and the day the pet came into care.
    The app picks the photo people are most likely to like as the cover, and warns when a photo shows no cat or dog,
    looks like a drawing, toy or another animal, or is too dark or blurry (hints only, it never blocks).
 2. **Check the listing**: a model trained on 14,993 past Malaysian listings flags the 20% of pets most likely to
-   wait 100+ days for a home ("Needs a boost"), with tips backed by real numbers from past listings.
-3. **Start a sponsor campaign** for flagged pets: ready-to-post pictures (Instagram story 9:16, feed 4:5) with the
-   shelter's own DuitNow QR printed on them, plus captions in English and Bahasa Malaysia.
-4. **Record gifts** that really reached the shelter (QR, bank transfer, e-wallet, cash).
-5. **Thank donors**: a thank-you post that names donors only if they agreed, groups them by how often they gave,
+   wait 100+ days for a home ("Likely long wait"), with tips backed by real numbers from past listings.
+3. **Start a sponsor post**: a picture (Instagram story 9:16, feed 4:5) with the days in care, a list of what the
+   money buys at the shelter's own prices (for example spay RM 180, vaccine RM 70), a progress bar, the shelter's
+   own DuitNow QR and a payment reference for that pet. Captions in English and Bahasa Malaysia.
+4. **Pets waiting**: a board of every pet the shelter is raising money for, longest wait first. It says when there
+   is news worth posting (half the list covered, 85% covered, an item done, 30, 60 or 90 days in care) and writes
+   the update picture and captions, with the receipt photo when an item is done. A short private message for close
+   supporters comes first, because early gifts make strangers more willing to give.
+5. **Record gifts** that really reached the shelter (QR, bank transfer, e-wallet, cash). Gifts fill the list from
+   the top. Money left over, or left after an adoption, goes to the pet who has waited longest, and the posts say so.
+6. **Thank donors**: a thank-you post that names donors only if they agreed, groups them by how often they gave,
    and never shows amounts. Impact numbers ("RM 450 = 112 days of food & care") come only from recorded gifts.
-6. **Plan**: a "next 10 months, at least how much?" estimate from 4,000 simulated futures, using the shelter's own
+7. **Plan**: a "next 10 months, at least how much?" estimate from 4,000 simulated futures, using the shelter's own
    history once it has two months of gifts.
-7. **Many pets at once**: load a spreadsheet (CSV, English or Malay column names, PetFinder export works) and a folder
-   of photos. Every pet is checked on the device, the best photo becomes its cover, and campaigns start for the ticked
+8. **Many pets at once**: load a spreadsheet (CSV, English or Malay column names, PetFinder export works) and a folder
+   of photos. Every pet is checked on the device, the best photo becomes its cover, and sponsor posts start for the ticked
    pets. Several pets can be shared as one group picture, one caption, a ZIP of all cards, or the phone's share sheet.
 
 ## How good is it (honest numbers)

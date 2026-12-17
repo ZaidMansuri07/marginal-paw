@@ -1,4 +1,4 @@
-# Marginal Paw (working name): 1-page product spec
+# StillHere (earlier name: Marginal Paw): 1-page product spec (first version, Nov 2026)
 Draft, Dec 16, 2026. Plain version for us; the writeup will reuse it.
 
 ## The problem in one line

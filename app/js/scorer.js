@@ -1,4 +1,4 @@
-// Marginal Paw scorer: the browser half of the models in app/models. No dependencies; runs in browsers and Node.
+// StillHere scorer (formerly Marginal Paw): the browser half of the models in app/models. No dependencies; runs in browsers and Node.
 // Mirrors notebook/19_export_app_model.py (adoption model) and notebook/20_pet_check.py (pet check).
 // Checked against Python on real pets by tools/js_check (see docs/RESULTS.md).
 // Licence: Apache-2.0 (see LICENSE).

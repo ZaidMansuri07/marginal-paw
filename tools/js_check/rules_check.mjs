@@ -56,4 +56,52 @@ const cap = sponsorCaption({ pet: { name: "Milo", type: 2, needsHelp: true, info
 t(cap.includes("RM 10 = 2.5 days") && cap.includes('"Milo" in the payment reference') && cap.includes('name on the payment screen is "Happy Tails"'), "caption: care days, reference, payee-name check");
 t(!sponsorCaption({ pet: { name: "Milo", type: 2, info }, how: { ...how, qr: false, payLink: "" }, cost: 4 }).includes("payment screen"), "no payee check when there is nothing to pay into");
 t(thankCaption({ shelter: "", period: "all", careDays: 22.9, pets: 0, how, lang: "en" }).includes("22 days of food & care for the pets in our care"), "thank-you: rounds down, general fund wording");
+// ---- campaigns: days in care, references, the list, news since the last post ----
+const { daysIn, milestone, makeRef, cleanRef, normPet, progress, board, nextPet, news, markPosted } = await import("../../app/js/campaign.js");
+const { updateCaption, groupCaption } = await import("../../app/js/captions.js");
+const { parseDate } = await import("../../app/js/bulk.js");
+const NOW = new Date(2026, 11, 17, 15, 0).getTime();  // 17 Dec 2026, afternoon, local time
+t(daysIn("2026-11-01", NOW) === 46 && daysIn("2026-12-17", NOW) === 0 && daysIn("2026-12-18", NOW) === null && daysIn("17/12/2026", NOW) === null, "days in care: whole days, no future or bad dates");
+t(milestone(29) === 0 && milestone(30) === 30 && milestone(61) === 60 && milestone(200) === 90, "30/60/90 milestones");
+t(makeRef("Milo") === "MILO" && makeRef("Milo", ["MILO"]) === "MILO2" && makeRef("Si Comel!", []) === "SICOMEL" && makeRef("", []) === "PET" && cleanRef("ab-c 1") === "ABC1", "payment references: plain, unique");
+const old = normPet({ name: "Bella", goalDays: 30, createdAt: NOW }, 4, ["BELLA"]);
+t(old.items.length === 1 && old.items[0].rm === 120 && old.ref === "BELLA2" && old.since === "2026-12-17" && old.story === "", "old campaigns get a list from their days-of-care goal");
+const pet = { id: "a", name: "Kopi", type: 2, since: "2026-10-31", ref: "KOPI", story: "",
+  items: [{ id: "1", what: "Spay", rm: 180 }, { id: "2", what: "Vaccine", rm: 70 }, { id: "3", what: "Food", rm: 120 }] };
+const PR = progress(pet, 200);
+t(PR.goal === 370 && PR.rows[0].covered && !PR.rows[1].covered && PR.rows[1].got === 20 && PR.stage === "half" && PR.needed.length === 2, "gifts fill the list from the top");
+t(progress(pet, 0).stage === "new" && progress(pet, 320).stage === "almost" && progress(pet, 400).stage === "funded" && progress(pet, 400).extra === 30 && progress({ items: [] }, 50).stage === "nolist", "stages: 50%, 85%, covered, extra money");
+const pets = [{ id: "x", since: "2026-12-01", adopted: false }, { id: "y", since: "2026-09-01", adopted: false }, { id: "z", since: "2026-01-01", adopted: true, adoptedAt: 5 }];
+t(board(pets, NOW).map((p) => p.id).join("") === "yxz" && nextPet(pets, "y", NOW).id === "x", "board: longest wait first, adopted last; leftover goes to the next longest");
+const q = structuredClone(pet);
+t(news(q, 200, NOW).length === 0, "no news before the first post");
+markPosted(q, 0, null, NOW - 20 * 864e5);  // posted 20 days ago, at 27 days in care, nothing given yet
+const nw = news(q, 200, NOW).map((n) => n.kind);
+t(nw.includes("days") && nw.includes("half") && !nw.includes("item"), "news: reached 30 days and half the list since the last post");
+markPosted(q, 200, null, NOW); q.items[0].done = true;
+t(news(q, 200, NOW).map((n) => n.kind).join() === "item", "news: a done item is news until it is posted");
+const capK = sponsorCaption({ pet: { ...pet, info }, how, cost: 4, lang: "en", raised: 200, asOf: "15 Dec 2026", now: NOW });
+t(capK.includes("in our care for 47 days") && capK.includes("• Spay: RM 180 (covered)") && capK.includes("RM 200 of RM 370 received so far (as of 15 Dec 2026)")
+  && capK.includes('"KOPI" in the payment reference') && capK.includes("No platform takes a cut") && capK.includes("the rest goes to the pet who has waited longest"), "caption: days in care, list, progress, reference, no cut, leftover rule");
+t(!capK.includes("RM 10 ="), "caption with a list does not also show days of care");
+const capMs = sponsorCaption({ pet: { ...pet, info }, how, cost: 4, lang: "ms", raised: 0, now: NOW });
+t(capMs.includes("47 hari dalam jagaan kami") && capMs.includes("Jumlah keseluruhan: RM 370") && !capMs.includes("diterima"), "Malay caption: days, total, no 'received' line at RM 0");
+const stat = sponsorCaption({ pet: { ...pet, info, since: "2026-12-10", needsHelp: true }, how, cost: 4, waited: 69.3, now: NOW });
+t(stat.includes("about 7 in 10 pets like Kopi") && !sponsorCaption({ pet: { ...pet, info, needsHelp: true }, how, cost: 4, waited: 69.3, now: NOW }).includes("in 10 pets like"),
+  "past-listing number only while the pet is new (under 30 days)");
+const nextP = { name: "Bella", since: "2026-08-01", ref: "BELLA" };
+const upFirst = updateCaption({ kind: "first", pet, how, raised: 0, lang: "en", now: NOW });
+t(upFirst.includes("raising RM 370 for Kopi") && upFirst.includes("Spay, Vaccine, Food") && upFirst.includes('"KOPI"') && !upFirst.includes("#") && !upFirst.includes("already in"), "update: message to close supporters (no hashtags)");
+const upFirst2 = updateCaption({ kind: "first", pet, how, raised: 50, asOf: "15 Dec 2026", lang: "en", now: NOW });
+t(upFirst2.includes("RM 50 is already in (as of 15 Dec 2026).") , "update: message to close supporters says what is already in");
+const upHalf = updateCaption({ kind: "half", pet, how, raised: 200, asOf: "15 Dec 2026", lang: "en", now: NOW });
+t(upHalf.includes("Halfway for Kopi: RM 200 of RM 370 received (as of 15 Dec 2026)") && upHalf.includes("Still needed: Vaccine (RM 50), Food (RM 120)"), "update: halfway with what is still needed");
+const upAdopt = updateCaption({ kind: "adopted", pet, how, raised: 200, next: nextP, lang: "en", now: NOW });
+t(upAdopt.includes("Kopi has gone home") && upAdopt.includes("now goes to Bella, who has been in our care for 138 days") && upAdopt.includes('"BELLA"'), "update: adopted, leftover goes to the next pet with its reference");
+const upItem = updateCaption({ kind: "item", pet: { ...pet, items: pet.items.map((i) => ({ ...i, done: true })) }, how, raised: 370, item: pet.items[0], receipt: true, lang: "ms", now: NOW });
+t(upItem.includes("Selesai: Spay untuk Kopi (RM 180). Resit ada dalam gambar.") && upItem.includes("Semua dalam senarai Kopi sudah selesai."), "update: item done with receipt, in Malay");
+t(!/\n\n\n/.test(upFirst + upHalf + upAdopt + upItem), "updates have no empty gaps");
+t(groupCaption({ pets: [{ ...pet, info }, { ...nextP, type: 1, info }], how, cost: 4, now: NOW }).includes("Kopi, 47 days in our care (reference KOPI)"), "group caption: days and reference per pet");
+t(sponsorCaption({ pet: { ...pet, info }, how: { ...how, tax: "s44" }, cost: 4, now: NOW }).includes("LHDN section 44(6)") && !capK.includes("44(6)"), "tax line only when the shelter says it is approved");
+t(parseDate("2/11/2026") === "2026-11-02" && parseDate("2026-11-02") === "2026-11-02" && parseDate("31/02/2026") === null && parseDate("1/1/2999") === null && parseDate("soon") === null, "CSV dates: day first, real past dates only");
 console.log(bad ? `${bad} FAILED` : "RULES VERIFIED"); process.exit(bad ? 1 : 0);

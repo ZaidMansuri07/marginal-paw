@@ -1,4 +1,4 @@
-# SPEC: Marginal Paw, Kaggle video v1 (storyline A)
+# SPEC: StillHere, Kaggle video v1 (storyline A)
 
 GOAL:    A judge who never heard of us can say: "it finds the pets who will wait longest and helps the shelter
          raise their care money, on a phone, for free, and the numbers are honest."
@@ -20,13 +20,13 @@ MOTION:  enter = power3.out 18 f; UI press = back.out(1.6) 9 f scale 0.94->1; ty
          One hero move per shot; secondary moves start 4 f later and travel 60%.
 SHOTS:   s1 hook      0-10    Milo fills frame, Day counter 1->100. "Some pets wait 100+ days for a home."
          s2 problem  10-24    24 pet tiles; which one first? tiles all look alike; one goes orange at the end.
-         s3 name     24-32    the orange tile becomes the phone screen; "Marginal Paw" lands.
+         s3 name     24-32    the orange tile becomes the phone screen; "StillHere" lands.
          s4 add      32-52    phone: photos drop in, ★ cover picked, "no cat or dog" warning on a wrong photo.
-         s5 flag     52-66    "Check this listing" press -> "Needs a boost" badge + tips.
-         s6 card     66-86    "Start a sponsor campaign" -> story card EN, flips to BM; the shelter's own DuitNow QR (example QR).
+         s5 flag     52-66    "Check this listing" press -> "Likely long wait" badge + tips.
+         s6 card     66-86    "Start a sponsor post" -> story card EN, flips to BM; the shelter's own DuitNow QR (example QR).
                               (The app does not scan QR codes; captions tell donors to check the payee name.)
          s7 gifts    86-104   gift recorded, progress "12 of 30 days of care", thank-you post (opt-in names, no amounts).
-         s8 proof   104-130   10 tiles x 3 rows: random 3, simple rule 4, Marginal Paw 6. Rescuers never seen.
+         s8 proof   104-130   10 tiles x 3 rows: random 3, simple rule 4, StillHere 6. Rescuers never seen.
                               Kitten weak spot said openly.
          s9 cost    130-146   RM 0 to run; no server; photos stay on the phone; 26 MB once.
          s10 end    146-160   Milo again; link + repo; tagline EN/BM; hold 3 s.

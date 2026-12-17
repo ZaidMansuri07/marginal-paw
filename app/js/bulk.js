@@ -41,13 +41,14 @@ const ALIAS = {
   state: "state", negeri: "state", videos: "videos", videoamt: "videos",
   description: "description", desc: "description", about: "description", keterangan: "description",
   photos: "photos", photo: "photos", photofiles: "photos", images: "photos", gambar: "photos",
+  incaresince: "since", since: "since", rescuedon: "since", rescuedate: "since", intake: "since", intakedate: "since", datein: "since", arrived: "since", tarikhmasuk: "since",
 };
 export const TEMPLATE_HEAD = ["name", "type", "age", "gender", "breed", "colour", "colour2", "size", "fur", "vaccinated", "dewormed",
-  "spayed_neutered", "health", "quantity", "fee_rm", "state", "description", "photos"];
+  "spayed_neutered", "health", "quantity", "fee_rm", "state", "in_care_since", "description", "photos"];
 export const TEMPLATE_ROWS = [
-  ["Milo", "cat", "8 months", "male", "Domestic Short Hair", "Brown", "White", "medium", "short", "yes", "yes", "no", "healthy", "1", "0", "Selangor",
+  ["Milo", "cat", "8 months", "male", "Domestic Short Hair", "Brown", "White", "medium", "short", "yes", "yes", "no", "healthy", "1", "0", "Selangor", "2026-11-02",
     "Calm, loves laps, good with other cats.", "milo1.jpg; milo2.jpg"],
-  ["Bella", "dog", "2 years", "female", "Mixed Breed", "Black", "", "medium", "short", "yes", "yes", "yes", "healthy", "1", "50", "Kuala Lumpur",
+  ["Bella", "dog", "2 years", "female", "Mixed Breed", "Black", "", "medium", "short", "yes", "yes", "yes", "healthy", "1", "50", "Kuala Lumpur", "15/09/2026",
     "Gentle and house-trained. Walks well on a leash.", ""],
 ];
 
@@ -71,6 +72,18 @@ export function parseAge(v, monthsCol) {
     m += /^(y|yr|year|tahun|thn)/.test(u) ? 12 * x : /^(w|wk|week|minggu)/.test(u) ? x / 4.35 : x;
   }
   return hit ? Math.max(0, Math.round(m)) : null;
+}
+
+// "2026-11-02", "2/11/2026" or "2-11-2026" (day first, as in Malaysia) -> "2026-11-02"; null if not a real past date.
+export function parseDate(v, today = new Date()) {
+  const s = norm(v); if (!s) return null;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/), y, mo, d;
+  if (m) [, y, mo, d] = m.map(Number);
+  else if ((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/))) { [, d, mo, y] = m.map(Number); if (y < 100) y += 2000; }
+  else return null;
+  const t = new Date(y, mo - 1, d);
+  if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d || t > today) return null;
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
 // rows: array of arrays (first = header). L: labels.json. Returns { pets: [...], headerNotes: [...] }
@@ -131,6 +144,7 @@ export function rowsToPets(rows, L) {
       Vaccinated: tri(f.vaccinated, notes, "vaccinated"), Dewormed: tri(f.dewormed, notes, "dewormed"), Sterilized: tri(f.sterilized, notes, "spayed/neutered"),
       Health, Quantity: Math.round(numIn(f.quantity, 1, 20, 1)), Fee: numIn(f.fee, 0, 3000, 0), State, VideoAmt: Math.round(numIn(f.videos, 0, 10, 0)),
       Description: (f.description || "").slice(0, 6000),
+      since: f.since ? (parseDate(f.since) || (notes.push(`in care since "${f.since}" not understood: used today`), null)) : null,
       photoNames: (f.photos || "").split(/[;|,\n]+/).map((s) => s.trim().split(/[\\/]/).pop()).filter(Boolean), notes,
     };
     pet._breedRaw = breedRaw; pet._breed2Raw = f.breed2 || "";

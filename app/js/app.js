@@ -1,10 +1,11 @@
-// Marginal Paw - page logic. Models: scorer.js (listing + pet check), photo.js (photo model). Apache-2.0.
+// StillHere (formerly Marginal Paw) - page logic. Models: scorer.js (listing + pet check), photo.js (photo model). Apache-2.0.
 import { createScorer } from "./scorer.js";
 import { loadPhotoModel, preparePhoto, embedPhoto, photoThreads } from "./photo.js";
 import * as store from "./store.js";
 import { forecast, monthlyHistory } from "./forecast.js";
-import { thankYouPost, sponsorCard, groupCard, canvasToBlob, canvasToBlobURL } from "./cards.js";
-import { facts, ageText, sponsorCaption, groupCaption, thankCaption } from "./captions.js";
+import { thankYouPost, sponsorCard, groupCard, updateCard, canvasToBlob, canvasToBlobURL } from "./cards.js";
+import { facts, ageText, sponsorCaption, groupCaption, thankCaption, updateCaption } from "./captions.js";
+import { daysIn, milestone, cleanRef, makeRef, normPet, progress, board, nextPet, waitedOf, daysSincePost, news, markPosted, isoDay } from "./campaign.js";
 import { parseCSV, rowsToPets, matchPhotos, templateCSV } from "./bulk.js";
 import { zipBlob } from "./zip.js";
 
@@ -19,6 +20,12 @@ const MODELS = new URL("../models/", import.meta.url).href;
 const getJSON = (f) => fetch(MODELS + f).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); });
 
 let S = store.load();
+const costPD = () => Number(S.shelter.costPerDay) || 0;
+function normAll() { const refs = []; for (const p of S.pets) { normPet(p, costPD(), refs); refs.push(p.ref); } }  // older saves: add the new fields
+normAll();
+const validDay = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") && s <= todayISO() ? s : null);
+const defaultItems = () => (costPD() > 0 ? [{ id: store.uid(), what: "Food and care, 30 days", rm: Math.round(30 * costPD()) }] : []);
+const firstLine = (desc) => { const s = String(desc || "").trim().split(/(?<=[.!?])\s+/)[0] || ""; return s.length >= 12 && s.length <= 140 ? s : ""; };
 const real = () => S.mode === "real";
 const persist = () => { if (!store.save(S)) toast("This browser's storage is full: download a backup, then delete old campaigns."); };
 function toast(msg, ms = 3500) {
@@ -55,13 +62,13 @@ const imagesP = store.loadImages()
 // ---- mode banner ----
 function renderBanner() {
   $("#banner").innerHTML = real()
-    ? 'Real pilot: the numbers here are the gifts <b>you</b> record. Everything stays in this browser, so download a backup every week (Shelter dashboard).'
+    ? 'Real pilot: the amounts here are the gifts <b>you</b> record. Everything stays in this browser, so download a backup every week (Shelter tab).'
     : 'Demo: payments are <b>simulated</b>, no money moves. Everything you enter stays in this browser. <a href="#" id="go-real">Using it for real?</a>';
   $("#banner").classList.toggle("real", real());
   const go = $("#go-real"); if (go) go.onclick = (e) => { e.preventDefault(); showTab("dash"); $("#s-mode").focus(); };
   $("#camp-lead").textContent = real()
-    ? "Your campaigns. Share the cards and captions. Donors pay you directly (your QR, bank or link); then you record the gift here."
-    : "What donors would see (demo). Each gift pays for food and care while a pet waits for a home.";
+    ? "Longest wait first. Donors pay you directly, with each pet's reference; record each gift when it reaches your bank."
+    : "Longest wait first. In this demo, gifts are simulated: try one and watch the list fill up.";
   $("#rec-row").classList.toggle("hidden", !real());
 }
 
@@ -240,7 +247,8 @@ $("#photo-grid").addEventListener("click", (e) => {
 // ---- check the listing ----
 let lastCheck = null;
 const pctOf = (raw, cal) => { let k = 0; while (k < cal.percentiles.length && cal.percentiles[k] <= raw) k++; return Math.max(0, Math.min(100, k - 1)); };
-const tenthOf = (raw, cal) => { let b = 0; while (b < 9 && raw >= cal.tenth_edges[b + 1]) b++; return cal.tenths[b]; };
+const tenthIdx = (raw, cal) => { let b = 0; while (b < 9 && raw >= cal.tenth_edges[b + 1]) b++; return b; };
+const tenthOf = (raw, cal) => cal.tenths[tenthIdx(raw, cal)];
 const patternOf = (cal, key, label) => cal.patterns[key].find((x) => x.label === label);
 
 $("#pet-form").addEventListener("submit", async (ev) => {
@@ -258,7 +266,7 @@ $("#pet-form").addEventListener("submit", async (ev) => {
       const best = kept.reduce((a, b) => (b.score > a.score ? b : a));
       if (best !== kept[0]) whatIf = { photo: best, res: sc.scorePet(pet, [best, ...kept.filter((p) => p !== best)].map((p) => p.emb)) };
     }
-    lastCheck = { pet, res, kept, pct: pctOf(res.raw, cal) };
+    lastCheck = { pet, res, kept, pct: pctOf(res.raw, cal), waited: tenthOf(res.raw, cal).waited_100_days_pct, since: $("#f-since").value };
     renderResult(pet, res, kept, whatIf, cal);
     $("#form-note").textContent = "";
   } catch (e) { console.error(e); $("#form-note").textContent = "Something went wrong: " + e.message; }
@@ -266,7 +274,8 @@ $("#pet-form").addEventListener("submit", async (ev) => {
 });
 
 function renderResult(pet, res, kept, whatIf, cal) {
-  const p = pctOf(res.raw, cal), t = tenthOf(res.raw, cal), name = esc(pet.Name || "This pet");
+  const p = pctOf(res.raw, cal), b = tenthIdx(res.raw, cal), t = cal.tenths[b], name = esc(pet.Name || "This pet");
+  const maxW = Math.max(...cal.tenths.map((x) => x.waited_100_days_pct));
   const tips = [];
   const ph = (l) => patternOf(cal, "photos", l).waited_100_days_pct;
   if (kept.length === 0) tips.push(`Add photos: past listings with no photos waited 100+ days ${ph("0")}% of the time, with 3-5 photos ${ph("3-5")}%.`);
@@ -279,23 +288,26 @@ function renderResult(pet, res, kept, whatIf, cal) {
   if (whatIf) {
     const p2 = pctOf(whatIf.res.raw, cal);
     whatIfHtml = p - p2 >= 3
-      ? `<p>📷 Using your ★ best photo as the cover would move this listing from ${p}% to <b>${p2}%</b> on the scale above (model estimate).
+      ? `<p>Using your ★ best photo as the cover would move this listing from ${p}% to <b>${p2}%</b> on the scale above (model estimate).
          <button class="btn small" id="use-best" type="button">Make it the cover</button></p>`
-      : `<p class="small muted">📷 Swapping the cover to your ★ best photo barely changes this score (${p}% to ${p2}%). Pick the photo you like best.</p>`;
+      : `<p class="small muted">Swapping the cover to your ★ best photo barely changes this score (${p}% to ${p2}%). Pick the photo you like best.</p>`;
   }
   $("#result").innerHTML = `
     <h2>Result for ${name}</h2>
-    <p>${res.needsHelp ? '<span class="badge help">Needs a boost</span>' : '<span class="badge calm">No boost flag</span>'}
+    <p>${res.needsHelp ? '<span class="badge help">Likely long wait</span>' : '<span class="badge calm">No long-wait flag</span>'}
       &nbsp;More likely to wait than <b>${p}%</b> of past listings.</p>
-    <div class="gauge"><b style="left:calc(${p}% - 2px)"></b><span style="left:0">likely quick</span><span style="right:0">likely long wait</span></div>
+    <div class="tenths" role="img" aria-label="Ten groups of past listings, from quickest to slowest. This pet is in group ${b + 1}.">${cal.tenths.map((x, i) =>
+      `<span class="${i === b ? "on" : ""}" style="--h:${Math.max(4, Math.round(100 * x.waited_100_days_pct / maxW))}%" title="${x.waited_100_days_pct}% still waiting after 100 days"></span>`).join("")}</div>
+    <div class="tenths-axis"><span>likely to go fast</span><span>likely to wait</span></div>
+    <p class="small muted">Each bar is a tenth of 14,993 past listings. Taller bar = more of them still waiting after 100 days.</p>
     <p>Of past listings that scored like this one, <b>${t.waited_100_days_pct}%</b> were still waiting after 100 days and
       <b>${t.adopted_within_month_pct}%</b> found a home within a month.</p>
-    ${res.needsHelp ? `<p>This is the group where sponsorship helps most: start a campaign now, before the wait gets long.</p>` : ""}
+    ${res.needsHelp ? `<p>Start a sponsor post for ${name} now, before the wait gets long.</p>` : ""}
     ${pet.Age <= 3 && !res.needsHelp ? `<p class="small warn">Kittens and puppies usually go fast, so the check rarely flags them, but it misses many young ones who do end up waiting. No flag does not mean safe.</p>` : ""}
     ${whatIfHtml}
     ${tips.length ? `<h3>Ideas from 14,993 past listings</h3><ul class="tips">${tips.map((x) => `<li>${x}</li>`).join("")}</ul>
       <p class="small muted">Patterns in past listings, not promises.</p>` : ""}
-    <p class="row"><button class="${res.needsHelp ? "primary" : "btn"}" id="start-camp" type="button">Start a sponsor campaign for ${name}</button>
+    <p class="row"><button class="${res.needsHelp ? "primary" : "btn"}" id="start-camp" type="button">Start a sponsor post for ${name}</button>
       <button class="btn" id="next-pet" type="button">Clear for the next pet</button></p>`;
   $("#result").classList.remove("hidden");
   $("#result").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -305,7 +317,7 @@ function renderResult(pet, res, kept, whatIf, cal) {
 }
 function clearForm() {
   $("#pet-form").reset(); photos.forEach((p) => p.bitmap?.close?.()); photos.length = 0; renderPhotos();
-  typeTouched = false; if (LABELS) fillBreeds(); $("#result").classList.add("hidden"); $("#form-note").textContent = ""; scrollTo(0, 0);
+  typeTouched = false; if (LABELS) fillBreeds(); $("#result").classList.add("hidden"); $("#form-note").textContent = ""; $("#f-since").value = todayISO(); scrollTo(0, 0);
 }
 function bitmapToDataURL(bmp, maxW, type = "image/jpeg", q = 0.85) {
   const w = Math.min(maxW, bmp.width), h = Math.round(w * bmp.height / bmp.width);
@@ -314,7 +326,7 @@ function bitmapToDataURL(bmp, maxW, type = "image/jpeg", q = 0.85) {
   return c.toDataURL(type, q);
 }
 async function startCampaign() {
-  const { pet, res, kept, pct } = lastCheck;
+  const { pet, res, kept, pct, waited, since } = lastCheck;
   const id = store.uid(), info = infoOf(pet);
   let coverId = null;
   if (kept[0]?.bitmap) {
@@ -322,9 +334,11 @@ async function startCampaign() {
     try { await store.putImage(coverId, bitmapToDataURL(kept[0].bitmap, 1080)); }
     catch { toast("Could not save the photo in this browser; it will be gone after you close the page.", 6000); }
   }
-  S.pets.unshift({ id, name: pet.Name || "Unnamed friend", type: pet.Type, info, facts: facts(info), needsHelp: res.needsHelp,
-    riskPct: pct, createdAt: Date.now(), adopted: false, goalDays: 30, coverId });
-  persist(); openId = id; showTab("campaigns");
+  const np = normPet({ id, name: pet.Name || "Unnamed friend", type: pet.Type, info, facts: facts(info), needsHelp: res.needsHelp,
+    riskPct: pct, waited100: waited, createdAt: Date.now(), adopted: false, coverId, since: validDay(since) || todayISO(),
+    items: defaultItems(), story: firstLine(pet.Description) }, costPD(), S.pets.map((x) => x.ref));
+  S.pets.unshift(np); persist(); openId = id; showTab("campaigns");
+  toast(np.items.length ? "Started. Change the list of what the money buys to your own items and prices." : "Started. Next: list what the money buys, with your own prices.", 6000);
 }
 
 // ---- bulk import: one spreadsheet + many photos (shelters with ready data) ----
@@ -439,7 +453,7 @@ async function bulkRun() {
       if (pet.typeUnknown) tips.push("say dog or cat");
       const issues = Object.entries([...ph.map(issueOf).filter(Boolean), ...ph.flatMap(hintWords)]
         .reduce((a, w) => ((a[w] = (a[w] || 0) + 1), a), {})).map(([w, n]) => `${n} ${w}`);
-      results.push({ pet, res, pct: pctOf(res.raw, cal), cover, thumb: best?.thumb || null, photos: ph.length, ok: kept.length, issues, tips, tick: res.needsHelp });
+      results.push({ pet, res, pct: pctOf(res.raw, cal), waited: tenthOf(res.raw, cal).waited_100_days_pct, cover, thumb: best?.thumb || null, photos: ph.length, ok: kept.length, issues, tips, tick: res.needsHelp });
     }
   } catch (e) { console.error(e); toast("Something went wrong: " + e.message, 6000); }
   finally { bulk.running = false; }
@@ -450,19 +464,19 @@ async function bulkRun() {
 }
 function bulkResults() {
   const R = bulk.results, flagged = R.filter((r) => r.res.needsHelp).length;
-  $("#bulk-out").innerHTML = `<h3>Checked ${R.length} pet${R.length === 1 ? "" : "s"}: ${flagged} need${flagged === 1 ? "s" : ""} a boost</h3>
-    <p class="small muted">"Needs a boost" = in the 20% of past listings most likely to wait 100+ days: patterns in past listings, not a judgement of the pet.
+  $("#bulk-out").innerHTML = `<h3>Checked ${R.length} pet${R.length === 1 ? "" : "s"}: ${flagged} likely to wait long</h3>
+    <p class="small muted">"Likely long wait" = in the 20% of past listings most likely to wait 100+ days: patterns in past listings, not a judgement of the pet.
       The best photo of each pet became its cover.</p>
-    <p class="row small"><button class="btn small" data-bk-tick="boost" type="button">Tick pets that need a boost</button>
+    <p class="row small"><button class="btn small" data-bk-tick="boost" type="button">Tick pets likely to wait long</button>
       <button class="btn small" data-bk-tick="all" type="button">Tick all</button><button class="btn small" data-bk-tick="none" type="button">Clear</button></p>
     <div class="scroll-x"><table class="mini bulk"><tr><th></th><th>Cover</th><th>Pet</th><th>Wait</th><th>Photos</th><th>To improve</th></tr>
     ${R.map((r, i) => `<tr><td><input type="checkbox" data-bk="${i}" ${r.tick || r.started ? "checked" : ""} ${r.started ? "disabled" : ""} aria-label="Start a campaign for ${esc(r.pet.Name || r.pet.id)}"></td>
       <td>${r.thumb ? `<img src="${r.thumb}" alt="">` : ""}</td>
       <td><b>${esc(r.pet.Name || r.pet.id)}</b><br><span class="small muted">${esc(facts(infoOf(r.pet)))}${r.pet.typeGuessed ? " (dog/cat from photos)" : r.pet.typeUnknown ? " (dog or cat not given: treated as a dog)" : ""}</span></td>
-      <td>${r.res.needsHelp ? '<span class="badge help">Needs a boost</span>' : '<span class="small">No flag</span>'}<br><span class="small muted">more likely to wait than ${r.pct}% of past listings</span></td>
+      <td>${r.res.needsHelp ? '<span class="badge help">Likely long wait</span>' : '<span class="small">No flag</span>'}<br><span class="small muted">more likely to wait than ${r.pct}% of past listings</span></td>
       <td class="small">${r.ok} of ${r.photos} usable${r.issues.length ? `<br><span class="warn">${esc(r.issues.join(", "))}</span>` : ""}</td>
       <td class="small">${r.started ? '<span class="ok">✓ campaign started</span>' : esc(r.tips.join(", ") || "-")}</td></tr>`).join("")}</table></div>
-    <p class="row"><button class="primary" id="bk-start" type="button">Start campaigns for the ticked pets</button>
+    <p class="row"><button class="primary" id="bk-start" type="button">Start sponsor posts for the ticked pets</button>
       <button class="btn small" id="bk-csv" type="button">Download results (CSV)</button><button class="btn small" id="bk-clear" type="button">Start again</button></p>`;
 }
 $("#bulk-out").addEventListener("change", (e) => { const i = e.target.dataset?.bk; if (i != null && bulk.results) bulk.results[i].tick = e.target.checked; });
@@ -472,10 +486,10 @@ $("#bulk-out").addEventListener("click", async (e) => {
   if (t) { R.forEach((r) => (r.tick = t === "all" || (t === "boost" && r.res.needsHelp))); bulkResults(); return; }
   if (e.target.id === "bk-clear") return bulkClear();
   if (e.target.id === "bk-csv") return store.download("pets-checked.csv", store.toCSV(R.map((r) => ({
-    row: r.pet.row, name: r.pet.Name || r.pet.id, dog_or_cat: r.pet.Type === 1 ? "dog" : "cat", needs_boost: r.res.needsHelp ? "yes" : "no",
+    row: r.pet.row, name: r.pet.Name || r.pet.id, dog_or_cat: r.pet.Type === 1 ? "dog" : "cat", likely_long_wait: r.res.needsHelp ? "yes" : "no",
     wait_percentile: r.pct, photos: r.photos, usable_photos: r.ok, photo_issues: r.issues.join("; "), to_improve: r.tips.join("; "),
     campaign_started: r.started ? "yes" : "no" })),
-    ["row", "name", "dog_or_cat", "needs_boost", "wait_percentile", "photos", "usable_photos", "photo_issues", "to_improve", "campaign_started"]));
+    ["row", "name", "dog_or_cat", "likely_long_wait", "wait_percentile", "photos", "usable_photos", "photo_issues", "to_improve", "campaign_started"]));
   if (e.target.id === "bk-start") {
     const todo = R.filter((r) => r.tick && !r.started);
     if (!todo.length) { toast("Tick at least one pet."); return; }
@@ -485,15 +499,16 @@ $("#bulk-out").addEventListener("click", async (e) => {
       const id = store.uid(), info = infoOf(r.pet);
       let coverId = null;
       if (r.cover) { coverId = "cover:" + id; try { await store.putImage(coverId, await blobToDataURL(r.cover)); } catch { lost++; } }
-      S.pets.unshift({ id, name: r.pet.Name || r.pet.id || "Unnamed friend", type: r.pet.Type, info, facts: facts(info), needsHelp: r.res.needsHelp,
-        riskPct: r.pct, createdAt: Date.now(), adopted: false, goalDays: 30, coverId });
+      S.pets.unshift(normPet({ id, name: r.pet.Name || r.pet.id || "Unnamed friend", type: r.pet.Type, info, facts: facts(info), needsHelp: r.res.needsHelp,
+        riskPct: r.pct, waited100: r.waited, createdAt: Date.now(), adopted: false, coverId, since: r.pet.since || todayISO(),
+        items: defaultItems(), story: firstLine(r.pet.Description) }, costPD(), S.pets.map((x) => x.ref)));
       r.started = true;
     }
     persist(); bulkResults();
-    toast(`Started ${todo.length} campaign${todo.length === 1 ? "" : "s"}: see the Campaigns tab.${lost ? ` ${lost} photo(s) could not be saved in this browser.` : ""}`, 5000);
+    toast(`Started ${todo.length} sponsor post${todo.length === 1 ? "" : "s"}: see the Pets waiting tab.${lost ? ` ${lost} photo(s) could not be saved in this browser.` : ""}`, 5000);
   }
 });
-$("#bulk-template").addEventListener("click", () => store.download("marginal-paw-pets-template.csv", templateCSV()));
+$("#bulk-template").addEventListener("click", () => store.download("stillhere-pets-template.csv", templateCSV()));
 $("#bulk-input").addEventListener("change", (e) => { bulkAdd(e.target.files); e.target.value = ""; });
 $("#bulk-folder").addEventListener("change", (e) => { bulkAdd(e.target.files); e.target.value = ""; });
 const bdrop = $("#bulk-drop");
@@ -501,45 +516,81 @@ const bdrop = $("#bulk-drop");
 ["dragleave", "drop"].forEach((ev) => bdrop.addEventListener(ev, (e) => { e.preventDefault(); bdrop.classList.remove("over"); }));
 bdrop.addEventListener("drop", (e) => bulkAdd(e.dataTransfer.files));
 
-// ---- campaigns ----
-let openId = null, giftPet = null;
+// ---- pets waiting: the kennel card, the rescuer's tools under it, and the board (longest wait first) ----
+let openId = null, giftPet = null, CAL = null, receiptFor = null;
+calP.then((c) => (CAL = c)).catch(() => {});
 const petGifts = (id) => store.counted(S).filter((g) => g.petId === id);
+const raisedFor = (id) => petGifts(id).reduce((a, g) => a + g.amount, 0);
+const dateText = (t, lang = "en") => new Date(t).toLocaleDateString(lang === "ms" ? "ms-MY" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+const asOfFor = (p, lang) => { const t = Math.max(0, ...petGifts(p.id).map((g) => g.at)); return t ? dateText(t, lang) : ""; };
+const factsOf = (p, lang = "en") => (p.info ? facts(p.info, lang) : p.facts);
+const listFor = (p, lang) => { const P = progress(p, raisedFor(p.id)); return P.rows.length ? { rows: P.rows, goal: P.goal, raised: P.raised, asOf: asOfFor(p, lang) } : null; };
 const howInfo = () => ({ qr: real() && store.images.has("qr"), payLink: S.shelter.payLink, payText: S.shelter.payText, handle: S.shelter.handle,
-  shelter: S.shelter.name });
-function renderCampaigns() {
-  $("#no-campaigns").classList.toggle("hidden", S.pets.length > 0);
-  $("#campaign-list").innerHTML = S.pets.map((p) => {
-    const raised = petGifts(p.id).reduce((a, g) => a + g.amount, 0), c = coverOf(p);
-    return `<button class="camp-item${p.id === openId ? " on" : ""}" data-id="${p.id}" type="button">${c ? `<img src="${c}" alt="">` : '<img alt="">'}
-      <div><b>${esc(p.name)}</b><br><span class="small muted">${p.adopted ? "Adopted 🎉" : raised ? fmtRM(raised) + " raised" : "New campaign"}</span></div></button>`;
+  shelter: S.shelter.name, tax: S.shelter.taxStatus });
+const howFor = (p) => (p.sample ? { ...howInfo(), qr: false, payLink: "", payText: "" } : howInfo());  // the sample never shows real payment details
+const simFor = (p) => !real() || !!p.sample;
+const dayClass = (d) => (milestone(d) >= 90 ? " m90" : milestone(d) >= 60 ? " m60" : "");
+const ago = (d) => (d === 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`);
+const capBox = (l, text, rows = 11, extra = "", copy = "post") => `<div class="cap"><label class="f">${l === "en" ? "English" : "Bahasa Malaysia (please check the wording)"}
+  <textarea rows="${rows}">${esc(text)}</textarea></label><p class="row"><button class="btn small" data-copy="${copy}" type="button">Copy</button>${extra}</p></div>`;
+const newsText = (p, n) => ({
+  days: () => `${p.name} has now been in your care for ${n.days} days. A new picture shows it.`,
+  half: () => "Half the list is covered: post the progress.",
+  almost: () => "85% or more is covered: post that it is nearly there.",
+  funded: () => "The whole list is covered: post a thank-you.",
+  item: () => `"${n.item.what}" is done: post it${n.item.receiptId ? " with the receipt" : ""}.`,
+})[n.kind]();
+
+function openFirst() { if (!S.pets.some((p) => p.id === openId)) openId = board(S.pets)[0]?.id || null; }
+function boardHTML() {
+  return board(S.pets).map((p) => {
+    const c = coverOf(p), d = daysIn(p.since), L = listFor(p), nw = news(p, raisedFor(p.id));
+    const day = p.adopted ? '<span class="kc-day home">Home</span>'
+      : d != null ? `<span class="kc-day${dayClass(d)}">${d === 0 ? "New" : `${d} day${d === 1 ? "" : "s"}`}</span>` : "";
+    const meta = p.adopted ? `Adopted${p.adoptedAt ? " " + dateText(p.adoptedAt) : ""}` : L ? `${fmtRM(L.raised)} of ${fmtRM(L.goal)}` : "No list yet";
+    const note = p.adopted ? "" : !p.postedAt ? "Not posted yet" : nw.length ? "News to post" : "";
+    return `<button class="kc${p.id === openId ? " on" : ""}${p.adopted ? " adopted" : ""}" data-id="${p.id}" type="button" aria-pressed="${p.id === openId}">
+      ${c ? `<img src="${c}" alt="">` : `<span class="noimg" aria-hidden="true">${esc((p.name.trim()[0] || "?").toUpperCase())}</span>`}${day}
+      <span class="kc-text"><span class="kc-name">${esc(p.name)}${p.sample ? ' <span class="small muted">(sample)</span>' : ""}</span>
+      <span class="kc-meta">${meta}${!p.adopted && p.needsHelp ? " · likely long wait" : ""}</span>${note ? `<span class="kc-news">${note}</span>` : ""}</span></button>`;
   }).join("");
+}
+function renderCampaigns() {
+  openFirst();
+  $("#no-campaigns").classList.toggle("hidden", S.pets.length > 0);
+  $("#board-title").classList.toggle("hidden", S.pets.length < 2);
+  $("#campaign-list").classList.toggle("hidden", S.pets.length < 2);
+  $("#campaign-list").innerHTML = boardHTML();
   const p = S.pets.find((x) => x.id === openId);
   $("#campaign-view").innerHTML = p ? campaignHTML(p) : "";
   renderMulti();
 }
+function renderBoardOnly() { $("#campaign-list").innerHTML = boardHTML(); const p = S.pets.find((x) => x.id === openId); if (p && $("[data-remind]")) $("[data-remind]").innerHTML = remindHTML(p); }
 
 // ---- several pets at once: one group picture, one caption, all cards in a ZIP, or the phone's share sheet ----
 const multiSel = new Set();
 let multiFiles = null;
 const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] }); } catch { return false; } };
 function renderMulti() {
-  const pets = S.pets.filter((p) => !p.adopted);
+  const pets = board(S.pets).filter((p) => !p.adopted);
   $("#multi-card").classList.toggle("hidden", pets.length < 2);
   for (const id of [...multiSel]) if (!pets.some((p) => p.id === id)) multiSel.delete(id);
   if (!$("#multi-lang").dataset.touched) $("#multi-lang").value = S.shelter.lang || "en";
-  $("#multi-pick").innerHTML = pets.map((p) => { const c = coverOf(p); return `<label><span class="row" style="gap:.3rem"><input type="checkbox" data-mp="${p.id}" ${multiSel.has(p.id) ? "checked" : ""}>
-    <b>${esc(p.name)}</b></span>${c ? `<img src="${c}" alt="">` : '<img alt="">'}${p.needsHelp ? '<span class="small warn">needs a boost</span>' : ""}</label>`; }).join("");
+  $("#multi-pick").innerHTML = pets.map((p) => { const c = coverOf(p), d = daysIn(p.since); return `<label><span class="row" style="gap:.3rem"><input type="checkbox" data-mp="${p.id}" ${multiSel.has(p.id) ? "checked" : ""}>
+    <b>${esc(p.name)}</b></span>${c ? `<img src="${c}" alt="">` : '<img alt="">'}<span class="small muted">${d != null ? `${d} day${d === 1 ? "" : "s"} in care` : ""}${p.needsHelp ? `${d != null ? " · " : ""}likely long wait` : ""}</span></label>`; }).join("");
   $("#multi-share").classList.toggle("hidden", !canShareFiles());
 }
-const multiChosen = () => S.pets.filter((p) => multiSel.has(p.id) && !p.adopted);
-const cardFor = (p, format, lang) => sponsorCard({ pet: { name: p.name, factsText: p.info ? facts(p.info, lang) : p.facts }, coverSrc: coverOf(p),
-  qrSrc: real() ? store.images.get("qr") || null : null, shelter: { name: S.shelter.name, handle: S.shelter.handle },
-  costPerDay: Number(S.shelter.costPerDay) || 0, simulated: !real(), format, lang });
+const multiChosen = () => board(S.pets).filter((p) => multiSel.has(p.id) && !p.adopted);
+const cardFor = (p, format, lang) => sponsorCard({ pet: { name: p.name, factsText: factsOf(p, lang) }, coverSrc: coverOf(p),
+  qrSrc: real() && !p.sample ? store.images.get("qr") || null : null, shelter: { name: S.shelter.name, handle: S.shelter.handle },
+  costPerDay: costPD(), simulated: simFor(p), format, lang, days: p.adopted ? null : daysIn(p.since), list: listFor(p, lang), ref: p.ref,
+  qrPlaceholder: simFor(p) });
+const captionFor = (p, lang) => sponsorCaption({ pet: p, how: howFor(p), cost: costPD(), lang, raised: raisedFor(p.id), asOf: asOfFor(p, lang), waited: waitedOf(p, CAL) });
 $("#multi-lang").addEventListener("change", (e) => { e.target.dataset.touched = "1"; multiFiles = null; });
 $("#multi-pick").addEventListener("change", (e) => { const id = e.target.dataset.mp; if (!id) return; e.target.checked ? multiSel.add(id) : multiSel.delete(id); multiFiles = null; });
 $("#multi-card").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || (!b.id.startsWith("multi-") && !b.dataset.multi)) return;
-  const out = $("#multi-out"), lang = $("#multi-lang").value, cost = Number(S.shelter.costPerDay) || 0;
+  const out = $("#multi-out"), lang = $("#multi-lang").value, cost = costPD();
   if (b.id === "multi-boost" || b.id === "multi-all" || b.id === "multi-none") {
     multiSel.clear(); multiFiles = null;
     if (b.id !== "multi-none") S.pets.filter((p) => !p.adopted && (b.id === "multi-all" || p.needsHelp)).forEach((p) => multiSel.add(p.id));
@@ -548,19 +599,19 @@ $("#multi-card").addEventListener("click", async (e) => {
   const chosen = multiChosen();
   if (b.dataset.multi || b.id === "multi-caption") {
     if (chosen.length < 2) { toast("Tick at least 2 pets."); return; }
-    if (chosen.length > 6 && b.dataset.multi) toast("One picture shows the first 6 ticked pets.");
+    if (chosen.length > 6 && b.dataset.multi) toast("One picture shows the 6 ticked pets who have waited longest.");
   } else if (!chosen.length) { toast("Tick at least one pet."); return; }
+  const anySample = chosen.some((p) => p.sample);
   if (b.dataset.multi) {
     const fmt = b.dataset.multi, six = chosen.slice(0, 6);
-    const c = await groupCard({ pets: six.map((p) => ({ name: p.name, factsText: p.info ? facts(p.info, lang) : p.facts, coverSrc: coverOf(p) })),
-      qrSrc: real() ? store.images.get("qr") || null : null, shelter: { name: S.shelter.name, handle: S.shelter.handle }, costPerDay: cost, simulated: !real(), format: fmt, lang });
+    const c = await groupCard({ pets: six.map((p) => ({ name: p.name, factsText: factsOf(p, lang), coverSrc: coverOf(p), days: daysIn(p.since) })),
+      qrSrc: real() && !anySample ? store.images.get("qr") || null : null, shelter: { name: S.shelter.name, handle: S.shelter.handle }, costPerDay: cost,
+      simulated: !real() || anySample, qrPlaceholder: !real() || anySample, format: fmt, lang });
     const url = await canvasToBlobURL(c);
     out.innerHTML = `<img class="preview" style="max-width:${fmt === "story" ? 240 : 300}px" src="${url}" alt="Picture of ${six.length} pets">
       <br><a class="btn small" download="pets-${six.length}-${fmt}-${lang}.png" href="${url}">Download picture</a>`;
   } else if (b.id === "multi-caption") {
-    out.innerHTML = ["en", "ms"].map((l) => `<div class="cap"><label class="f">${l === "en" ? "English" : "Bahasa Malaysia (please check the wording)"}
-      <textarea rows="12">${esc(groupCaption({ pets: chosen, how: howInfo(), cost, lang: l }))}</textarea></label>
-      <button class="btn small" data-copy type="button">Copy</button></div>`).join("");
+    out.innerHTML = ["en", "ms"].map((l) => capBox(l, groupCaption({ pets: chosen, how: anySample ? { ...howInfo(), qr: false, payLink: "", payText: "" } : howInfo(), cost, lang: l }), 12, "", "group")).join("");
   } else if (b.id === "multi-zip") {
     b.disabled = true;
     const ZMAX = 50;  // about 25 MB of cards: phones run out of memory with much more in one file
@@ -574,10 +625,10 @@ $("#multi-card").addEventListener("click", async (e) => {
           const blob = await canvasToBlob(await cardFor(p, fmt, lang), "image/jpeg", 0.92);
           files.push({ name: `${String(i + 1).padStart(2, "0")}-${fileSafe(p.name)}-${fmt}.jpg`, data: new Uint8Array(await blob.arrayBuffer()) });
         }
-        caps.push(`===== ${p.name} =====\n\n${sponsorCaption({ pet: p, how: howInfo(), cost, lang: "en" })}\n\n--- Bahasa Malaysia ---\n\n${sponsorCaption({ pet: p, how: howInfo(), cost, lang: "ms" })}\n`);
+        caps.push(`===== ${p.name} =====\n\n${captionFor(p, "en")}\n\n--- Bahasa Malaysia ---\n\n${captionFor(p, "ms")}\n`);
       }
       files.push({ name: "captions.txt", data: enc.encode("﻿" + caps.join("\n\n")) });
-      store.download(`marginal-paw-cards-${todayISO()}.zip`, zipBlob(files));
+      store.download(`stillhere-cards-${todayISO()}.zip`, zipBlob(files));
       out.innerHTML = `<p class="small ok">✓ ZIP ready: ${zipPets.length} pet${zipPets.length === 1 ? "" : "s"}, a feed post (4:5) and a story (9:16) for each, plus captions.txt.</p>`;
     } catch (err) { console.error(err); out.innerHTML = `<p class="small warn">Could not make the ZIP: ${esc(err.message)}</p>`; }
     finally { b.disabled = false; }
@@ -597,14 +648,16 @@ $("#multi-card").addEventListener("click", async (e) => {
     catch (err) { if (err.name !== "AbortError") toast("This app could not take the pictures. Try the ZIP instead.", 5000); }
   }
 });
-function howToGiveHTML(nm) {
+
+function howToGiveHTML(p) {
   const qr = store.images.get("qr"), sh = S.shelter;
   if (!qr && !sh.payLink && !sh.payText)
-    return '<p class="small warn">Add your DuitNow QR, payment link or bank details in the Shelter dashboard, so your cards and captions tell donors how to give.</p>';
+    return '<p class="note">Add your DuitNow QR, payment link or bank details in the Shelter tab, so your cards and captions tell donors how to give.</p>';
   return `<div class="howto">${qr ? `<img class="qr" src="${qr}" alt="Payment QR code">` : ""}<div><b>How donors give</b>
     ${sh.payLink ? `<p><a href="${esc(sh.payLink)}" target="_blank" rel="noopener noreferrer">${esc(sh.payLink)}</a></p>` : ""}
     ${sh.payText ? `<p>${esc(sh.payText)}</p>` : ""}
-    <p class="small muted">Payment reference: "${nm}". The money goes straight to you; record each gift when it arrives.</p></div></div>`;
+    <p class="small">Payment reference: <b>${esc(p.ref)}</b></p>
+    <p class="small muted">The money goes straight to you. When a gift with this reference reaches your bank, record it below.</p></div></div>`;
 }
 function giftRows(list, withPet) {
   if (!list.length) return '<p class="small muted">No gifts recorded yet.</p>';
@@ -614,80 +667,182 @@ function giftRows(list, withPet) {
       <td><button class="btn small" data-delgift="${g.id}" type="button">Delete</button></td></tr>`).join("")}</table>`;
 }
 const petLabel = (g) => (g.petId === "general" ? "General fund" : S.pets.find((p) => p.id === g.petId)?.name || g.petName || "(deleted)");
-function campaignHTML(p) {
-  const cost = Number(S.shelter.costPerDay) || 0, raised = petGifts(p.id).reduce((a, g) => a + g.amount, 0);
-  const goal = cost ? p.goalDays * cost : 0, pctDone = goal ? Math.min(100, 100 * raised / goal) : 0;
-  const nm = esc(p.name), c = coverOf(p), lang = S.shelter.lang || "en";
-  const why = p.needsHelp ? `Pets like ${nm} often wait longer for a home. Your gift pays for food and care while ${nm} waits.`
-    : `Your gift pays for food and care until ${nm} finds a home.`;
-  const items = cost ? [5, 10, 20].map((rm) => `<li>RM ${rm} = ${careDaysText(rm, cost)} of food &amp; care</li>`).join("") : "";
-  const giving = real() ? howToGiveHTML(nm)
-    : `<div class="gifts">${[5, 10, 20].map((a) => `<button class="primary" data-gift="${a}" type="button">Give RM ${a}</button>`).join("")}
-       <button class="btn" data-gift="0" type="button">Other amount</button></div>`;
-  return `<div class="card">
-    ${c ? `<img class="hero" src="${c}" alt="${nm}">` : ""}
-    <h2 style="font-size:1.5rem;margin-top:.6em">${nm}</h2>
-    <p class="muted">${esc(p.info ? facts(p.info) : p.facts)}</p>
-    ${p.adopted ? `<p><b>🎉 ${nm} has been adopted!</b> Thank you. Gifts now go to the next pet's care.</p>` : `
-    <p>${why}</p>
-    ${goal ? `<div class="progress" style="height:12px"><i style="width:${pctDone}%"></i></div>
-      <p class="small">${fmtRM(raised)} of ${fmtRM(goal)} · ${Math.floor(raised / cost)} of ${p.goalDays} days of care${pctDone >= 100 ? " · goal reached! Extra gifts go to the next pet's care." : ""}</p>`
-      : `<p class="small">${fmtRM(raised)} raised so far.</p>`}
-    ${items ? `<ul class="small">${items}</ul>` : ""}
-    ${giving}`}
-    <details style="margin-top:1rem" ${real() ? "open" : ""}><summary><b>Shelter tools</b></summary>
-      <p class="row small"><label><input type="checkbox" data-adopted ${p.adopted ? "checked" : ""}> Mark as adopted</label>
-        <label>Goal: <input type="number" min="1" max="365" value="${p.goalDays}" data-goal style="width:4.5em"> days of care</label></p>
-      ${cost ? "" : '<p class="small warn">Set your cost per day in the dashboard to show goals and "days of care".</p>'}
-      <h3>Pictures to post</h3>
-      <p class="row"><select data-lang aria-label="Language of the picture"><option value="en"${lang === "en" ? " selected" : ""}>English</option><option value="ms"${lang === "ms" ? " selected" : ""}>Bahasa Malaysia</option></select>
-        <button class="btn small" data-card="story" type="button">Story card (9:16)</button>
-        <button class="btn small" data-card="feed" type="button">Feed post (4:5)</button></p>
-      ${real() ? "" : '<p class="small muted">Demo cards carry a DEMO stamp. In real pilot mode your payment QR is printed on the card instead.</p>'}
-      <div data-card-out></div>
-      <h3>Captions</h3>
-      <p><button class="btn small" data-captions type="button">Write captions (English + Bahasa Malaysia)</button></p>
-      <div data-cap-out></div>
-      ${real() ? `<h3>Gifts for ${nm}</h3><p><button class="primary small" data-record type="button">Record a gift for ${nm}</button></p>
-        ${giftRows(S.gifts.filter((g) => g.petId === p.id && !g.simulated).sort((a, b) => b.at - a.at), false)}` : ""}
-      <p class="row" style="margin-top:1rem"><button class="btn small" data-delete type="button">Delete campaign</button></p>
-    </details></div>`;
+
+function remindHTML(p) {
+  if (p.adopted) return "";
+  const P = progress(p, raisedFor(p.id)), ds = daysSincePost(p), nw = news(p, P.raised);
+  if (!p.postedAt) return `<p class="note">Not posted yet. ${P.rows.length
+    ? "Send the message to a few close supporters first (under Updates), then post the picture and caption."
+    : "Add the list of what the money buys first, then post the picture and caption."}</p>`;
+  if (nw.length) return `<div class="note"><b>News since your last post (${ago(ds)}):</b><ul class="small">${nw.map((n) => `<li>${esc(newsText(p, n))}</li>`).join("")}</ul></div>`;
+  return `<p class="small muted">Last posted ${ago(ds)}. Nothing new since then: a post with news does more than asking again.</p>`;
 }
+
+function campaignHTML(p) {
+  const nm = esc(p.name), c = coverOf(p), d = daysIn(p.since), raised = raisedFor(p.id), P = progress(p, raised), lang = S.shelter.lang || "en";
+  const w = waitedOf(p, CAL), nxt = nextPet(S.pets, p.id);
+  const day = p.adopted ? '<div class="k-day home"><b>Home</b><span>adopted</span></div>'
+    : `<div class="k-day${dayClass(d ?? 0)}"><b>${d ?? "-"}</b><span>${d === 1 ? "day" : "days"} in care</span></div>`;
+  const flag = p.needsHelp && !p.adopted ? `<p class="small"><span class="flag">Likely long wait</span>${w != null ? ` In past listings like this one, ${Math.round(w)} in 100 were still waiting after 100 days.` : ""}</p>` : "";
+  const list = P.rows.length ? `<h3>What the money buys</h3>
+    <ul class="k-list">${P.rows.map((r) => `<li class="${r.done ? "done" : r.covered ? "covered" : ""}"><span class="box" aria-hidden="true"></span>
+      <span class="what">${esc(r.what)}</span><span class="rm">${fmtRM(r.rm)}</span>
+      ${r.done ? `<span class="state">Done${r.receiptId ? ", receipt saved" : ""}</span>` : r.covered ? '<span class="state">Covered</span>'
+        : r.got ? `<span class="state muted">${fmtRM(r.got)} so far</span>` : ""}</li>`).join("")}</ul>
+    <div class="k-progress" role="img" aria-label="${Math.round(P.pct)}% of the list covered"><i style="width:${P.pct}%"></i></div>
+    <p class="small">${raised ? `<b>${fmtRM(raised)}</b> of ${fmtRM(P.goal)} received${simFor(p) ? " (simulated)" : ""}, as of ${asOfFor(p)}.` : `${fmtRM(P.goal)} in total. Nothing received yet.`}
+      ${P.extra ? `${fmtRM(P.extra)} more than the list needs: it goes to ${nxt ? esc(nxt.name) : "the next pet"}.` : ""}</p>
+    <p class="small muted">If ${nm} is adopted first, or more comes in than the list needs, the rest goes to the pet who has waited longest${nxt ? ` (now ${esc(nxt.name)})` : ""}.</p>`
+    : '<p class="note">No list yet. Add what the money buys below, with your own prices.</p>';
+  const giving = p.adopted ? "" : !simFor(p) ? howToGiveHTML(p)
+    : `<p class="small muted" style="margin-top:.8rem">Try a simulated gift (no money moves):</p>
+       <div class="gifts">${[10, 30, 50].map((a) => `<button class="btn small" data-gift="${a}" type="button">RM ${a}</button>`).join("")}
+       <button class="btn small" data-gift="0" type="button">Other amount</button></div>`;
+  const adopted = p.adopted ? `<p class="note calm"><b>${nm} has gone home${p.adoptedAt ? ` (${dateText(p.adoptedAt)})` : ""}.</b>
+    ${nxt ? `Money left from ${nm}'s list goes to ${esc(nxt.name)}, who has waited longest.` : ""}</p>` : "";
+
+  const rows = p.items.map((it) => `<div class="irow" data-item="${it.id}">
+      <input data-iwhat value="${esc(it.what)}" maxlength="60" aria-label="What it is" placeholder="What it is">
+      <input data-irm type="number" min="0" max="100000" step="1" value="${it.rm || ""}" aria-label="Price in RM" placeholder="RM">
+      <span class="iacts"><label><input type="checkbox" data-idone ${it.done ? "checked" : ""}> done</label>
+        ${it.receiptId && store.images.get(it.receiptId) ? `<img class="receipt" src="${store.images.get(it.receiptId)}" alt="Receipt for ${esc(it.what)}"><button class="btn small" data-ireceipt-del type="button">Remove receipt</button>`
+          : '<button class="btn small" data-ireceipt type="button">Add receipt photo</button>'}
+        <button class="btn small" data-idel type="button">Remove</button></span></div>`).join("");
+  const have = new Set(p.items.map((i) => i.what));
+  const chips = ["Vaccines", "Deworming", "Spay / neuter", "Vet check", "Medicine", "Food, 1 month", "Litter, 1 month"]
+    .filter((x) => !have.has(x)).map((x) => `<button data-iadd="${x}" type="button">+ ${x}</button>`).join("") + '<button data-iadd="" type="button">+ Something else</button>';
+  const ups = [];
+  if (!p.adopted && P.rows.length) ups.push('<button class="btn small" data-up="first" type="button">Message to close supporters</button>');
+  const stageBtn = { half: "Halfway post", almost: "Nearly there post", funded: "List covered post" }[P.stage];  // only the stage it is at now
+  if (!p.adopted && stageBtn) ups.push(`<button class="btn small" data-up="${P.stage}" type="button">${stageBtn}</button>`);
+  for (const it of P.rows.filter((r) => r.done)) ups.push(`<button class="btn small" data-up="item" data-item-id="${it.id}" type="button">Done: ${esc(it.what)}</button>`);
+  if (p.adopted) ups.push('<button class="btn small" data-up="adopted" type="button">Adopted post</button>');
+  const langSel = `<select data-lang aria-label="Language of pictures and captions"><option value="en"${lang === "en" ? " selected" : ""}>English</option><option value="ms"${lang === "ms" ? " selected" : ""}>Bahasa Malaysia</option></select>`;
+
+  return `<article class="kennel" aria-label="${nm}">
+    ${c ? `<img class="k-photo" src="${c}" alt="${nm}">` : ""}
+    <div class="k-head">${day}<div><h2>${nm}${p.sample ? ' <span class="small muted">(sample)</span>' : ""}</h2>
+      <p class="muted small">${esc(factsOf(p))}</p>${flag}</div></div>
+    <div class="k-body">
+      ${p.story ? `<p class="k-story">${esc(p.story)}</p>` : ""}
+      ${adopted}${p.adopted ? "" : list}${giving}
+    </div>
+    <section class="tools k-body">
+      <h3>Details</h3>
+      <div class="form-grid">
+        <label class="f">In your care since<input type="date" data-since value="${p.since}" max="${todayISO()}"></label>
+        <label class="f">Payment reference<input data-ref value="${esc(p.ref)}" maxlength="12"></label>
+        <label class="f wide">One line about ${nm}, in your own words (goes on the posts)<input data-story value="${esc(p.story)}" maxlength="140"
+          placeholder="e.g. Shy for a day, then follows you from room to room."></label>
+      </div>
+      <h3>What the money buys</h3>
+      <p class="small muted">Use your own prices, from your vet's bill or a quote. Gifts fill the list from the top.</p>
+      <div class="items-edit">${rows}</div>
+      <div class="chips">${chips}</div>
+      ${p.items.some((i) => i.receiptId) ? '<p class="small warn">Before you post a receipt, cover any phone number, IC number or home address on it.</p>' : ""}
+      <h3>Posts</h3>
+      <div data-remind>${remindHTML(p)}</div>
+      <p class="row">${langSel}
+        <button class="btn small" data-card="feed" type="button">Feed picture (4:5)</button>
+        <button class="btn small" data-card="story" type="button">Story picture (9:16)</button>
+        <button class="btn small" data-captions type="button">Captions</button>
+        <button class="btn small" data-posted type="button">I posted it today</button></p>
+      ${simFor(p) ? `<p class="small muted">${p.sample ? "Sample pictures" : "Demo pictures"} carry a DEMO stamp.${p.sample ? "" : " In real pilot mode your payment QR goes on the picture."}</p>` : ""}
+      <div data-card-out></div><div data-cap-out></div>
+      <h4>Updates</h4>
+      <p class="row">${ups.join("") || '<span class="small muted">Updates appear here at 50% and 85% of the list, when an item is done, and when the pet is adopted.</span>'}</p>
+      <div data-up-out></div>
+      ${!simFor(p) ? `<h3>Gifts for ${nm}</h3><p><button class="primary small" data-record type="button">Record a gift for ${nm}</button></p>
+        ${giftRows(S.gifts.filter((g) => g.petId === p.id && !g.simulated).sort((a, b) => b.at - a.at), false)}` : ""}
+      <h3>Status</h3>
+      <p class="row"><label class="small"><input type="checkbox" data-adopted ${p.adopted ? "checked" : ""}> ${nm} has been adopted</label>
+        <button class="btn small" data-delete type="button">Delete ${nm}</button></p>
+    </section></article>`;
+}
+
+const UPH = {
+  en: { half: (n) => `Halfway there for ${n}`, almost: (n) => `Almost there for ${n}`, funded: (n) => `${n}'s list is covered. Thank you!`,
+    item: (n, w) => `Done: ${w} for ${n}`, adopted: (n) => `${n} has gone home`, still: (t) => `Still needed: ${t}`,
+    next: (x, d) => `Money left over goes to ${x}${d != null ? `, in our care for ${d} day${d === 1 ? "" : "s"}` : ""}.`, thanks: "Thank you to everyone who gave." },
+  ms: { half: (n) => `Separuh jalan untuk ${n}`, almost: (n) => `Hampir cukup untuk ${n}`, funded: (n) => `Senarai ${n} sudah cukup. Terima kasih!`,
+    item: (n, w) => `Selesai: ${w} untuk ${n}`, adopted: (n) => `${n} sudah pulang ke rumah baharu`, still: (t) => `Masih diperlukan: ${t}`,
+    next: (x, d) => `Baki wang untuk ${x}${d != null ? `, ${d} hari dalam jagaan kami` : ""}.`, thanks: "Terima kasih kepada semua yang menderma." },
+};
+async function makeUpdate(p, kind, itemId, view) {
+  const lang = $("[data-lang]", view).value, raised = raisedFor(p.id), nxt = nextPet(S.pets, p.id), P = progress(p, raised);
+  const item = itemId ? p.items.find((i) => i.id === itemId) : null, receipt = item?.receiptId ? store.images.get(item.receiptId) || null : null;
+  const args = { kind, pet: p, how: howFor(p), raised, next: nxt, item, receipt: !!receipt };
+  const caps = ["en", "ms"].map((l) => [l, updateCaption({ ...args, asOf: asOfFor(p, l), lang: l })]);
+  const out = $("[data-up-out]", view);
+  if (kind === "first") {
+    out.innerHTML = '<p class="small muted">Send this privately to a few people who already support you, before the public post. The first gifts help strangers trust the post.</p>'
+      + caps.map(([l, t]) => capBox(l, t, 9, `<a class="btn small" href="https://wa.me/?text=${encodeURIComponent(t)}" target="_blank" rel="noopener noreferrer">Open in WhatsApp</a>`, "private")).join("");
+    return;
+  }
+  const H = UPH[lang] || UPH.en, needed = P.needed.map((r) => `${r.what} (${fmtRM(r.rm - r.got)})`).join(", ");
+  const dn = nxt ? daysIn(nxt.since) : null;
+  const headline = kind === "item" ? H.item(p.name, item.what) : H[kind](p.name);
+  const sub = kind === "half" || kind === "almost" ? (needed ? H.still(needed) : "")
+    : kind === "item" ? (needed ? H.still(needed) : H.thanks) : nxt ? H.next(nxt.name, dn) : H.thanks;
+  const c = await updateCard({ headline, sub, pet: { name: p.name }, coverSrc: coverOf(p), receiptSrc: kind === "item" ? receipt : null,
+    list: ["half", "almost", "funded"].includes(kind) ? listFor(p, lang) : null, shelter: { name: S.shelter.name, handle: S.shelter.handle }, simulated: simFor(p), lang });
+  const url = await canvasToBlobURL(c);
+  out.innerHTML = `<img class="preview" style="max-width:300px" src="${url}" alt="Update picture"><br>
+    <a class="btn small" data-dl data-dl-item="${itemId || ""}" download="update-${fileSafe(p.name)}-${kind}-${lang}.png" href="${url}">Download picture</a>
+    ${receipt ? '<p class="small warn">Check the receipt for phone numbers, IC numbers or addresses before you post.</p>' : ""}`
+    + caps.map(([l, t]) => capBox(l, t, 8)).join("");
+}
+
 $("#campaign-list").addEventListener("click", (e) => {
-  const b = e.target.closest(".camp-item"); if (!b) return;
+  const b = e.target.closest(".kc"); if (!b) return;
   openId = b.dataset.id; renderCampaigns(); $("#campaign-view").scrollIntoView({ behavior: "smooth" });
 });
+const posted = (p, item = null) => { markPosted(p, raisedFor(p.id), item); persist(); renderBoardOnly(); };
 $("#campaign-view").addEventListener("click", async (e) => {
   const p = S.pets.find((x) => x.id === openId); if (!p) return;
-  const view = $("#campaign-view"), cost = Number(S.shelter.costPerDay) || 0;
-  const g = e.target.closest("[data-gift]");
+  const view = $("#campaign-view"), t = e.target;
+  const g = t.closest("[data-gift]");
   if (g) return openGift(p.id, Number(g.dataset.gift) || "");
-  if (e.target.closest("[data-record]")) return openRecord(p.id);
-  if (e.target.closest("[data-delete]")) {
-    if (!confirm(`Delete the campaign for ${p.name}? Its gifts stay in your records.`)) return;
-    if (p.coverId) store.delImage(p.coverId).catch(() => {});
+  if (t.closest("[data-record]")) return openRecord(p.id);
+  if (t.closest("[data-posted]")) { posted(p); toast("Marked as posted today."); return; }
+  const dl = t.closest("[data-dl]"); if (dl) { posted(p, p.items.find((i) => i.id === dl.dataset.dlItem) || null); return; }
+  if (t.closest("[data-delete]")) {
+    if (!confirm(`Delete ${p.name}? Gifts recorded for ${p.name} stay in your records.`)) return;
+    for (const id of [p.coverId, ...p.items.map((i) => i.receiptId)]) if (id) store.delImage(id).catch(() => {});
     S.pets = S.pets.filter((x) => x !== p); openId = null; persist(); renderCampaigns(); return;
   }
-  const cardBtn = e.target.closest("[data-card]");
+  const add = t.closest("[data-iadd]");
+  if (add) {
+    const it = { id: store.uid(), what: add.dataset.iadd, rm: null }; p.items.push(it); persist(); renderCampaigns();
+    $(`[data-item="${it.id}"] ${it.what ? "[data-irm]" : "[data-iwhat]"}`)?.focus(); return;
+  }
+  const row = t.closest("[data-item]"), it = row && p.items.find((i) => i.id === row.dataset.item);
+  if (it && t.closest("[data-idel]")) {
+    if (it.receiptId) store.delImage(it.receiptId).catch(() => {});
+    p.items = p.items.filter((i) => i !== it); persist(); renderCampaigns(); return;
+  }
+  if (it && t.closest("[data-ireceipt]")) { receiptFor = { petId: p.id, itemId: it.id }; $("#receipt-input").click(); return; }
+  if (it && t.closest("[data-ireceipt-del]")) { store.delImage(it.receiptId).catch(() => {}); it.receiptId = null; persist(); renderCampaigns(); return; }
+  const up = t.closest("[data-up]");
+  if (up) return makeUpdate(p, up.dataset.up, up.dataset.itemId || null, view);
+  const cardBtn = t.closest("[data-card]");
   if (cardBtn) {
     const fmt = cardBtn.dataset.card, lang = $("[data-lang]", view).value;
-    const c = await sponsorCard({ pet: { name: p.name, factsText: p.info ? facts(p.info, lang) : p.facts }, coverSrc: coverOf(p),
-      qrSrc: real() ? store.images.get("qr") || null : null, shelter: { name: S.shelter.name, handle: S.shelter.handle },
-      costPerDay: cost, simulated: !real(), format: fmt, lang });
-    const url = await canvasToBlobURL(c);
-    $("[data-card-out]", view).innerHTML = `<img class="preview" style="max-width:${fmt === "story" ? 240 : 300}px" src="${url}" alt="Sponsor card">
-      <br><a class="btn small" download="sponsor-${fileSafe(p.name)}-${fmt}-${lang}.png" href="${url}">Download picture</a>
-      ${real() && store.images.has("qr") ? '<span class="small muted"> Test-scan the QR on the downloaded picture before you post it.</span>' : ""}`;
+    const url = await canvasToBlobURL(await cardFor(p, fmt, lang));
+    $("[data-card-out]", view).innerHTML = `<img class="preview" style="max-width:${fmt === "story" ? 240 : 300}px" src="${url}" alt="Sponsor picture for ${esc(p.name)}">
+      <br><a class="btn small" data-dl download="sponsor-${fileSafe(p.name)}-${fmt}-${lang}.png" href="${url}">Download picture</a>
+      ${real() && !p.sample && store.images.has("qr") ? '<span class="small muted"> Test-scan the QR on the downloaded picture before you post it.</span>' : ""}`;
   }
-  if (e.target.closest("[data-captions]")) {
-    const how = howInfo();
-    $("[data-cap-out]", view).innerHTML = ["en", "ms"].map((lang) => `<div class="cap"><label class="f">${lang === "en" ? "English" : "Bahasa Malaysia (please check the wording)"}
-      <textarea rows="11">${esc(sponsorCaption({ pet: p, how, cost, lang }))}</textarea></label>
-      <button class="btn small" data-copy type="button">Copy</button></div>`).join("");
-  }
+  if (t.closest("[data-captions]")) $("[data-cap-out]", view).innerHTML = ["en", "ms"].map((l) => capBox(l, captionFor(p, l), 14)).join("");
 });
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-copy]"); if (b) copyText(b.closest(".cap").querySelector("textarea").value);
+  const b = e.target.closest("[data-copy]");
+  if (b) {
+    copyText(b.closest(".cap").querySelector("textarea").value);
+    const p = S.pets.find((x) => x.id === openId);
+    if (p && b.dataset.copy === "post" && b.closest("#campaign-view")) posted(p);
+  }
+  const go = e.target.closest("[data-go]"); if (go) { e.preventDefault(); showTab(go.dataset.go); }
   const d = e.target.closest("[data-delgift]");
   if (d) {
     const gift = S.gifts.find((x) => x.id === d.dataset.delgift); if (!gift) return;
@@ -697,12 +852,53 @@ document.addEventListener("click", (e) => {
 });
 $("#campaign-view").addEventListener("change", (e) => {
   const p = S.pets.find((x) => x.id === openId); if (!p) return;
-  if (e.target.matches("[data-adopted]")) { p.adopted = e.target.checked; p.adoptedAt = p.adopted ? Date.now() : null; }
-  else if (e.target.matches("[data-goal]")) p.goalDays = Math.max(1, Math.min(365, Number(e.target.value) || 30));
+  const t = e.target, row = t.closest("[data-item]"), it = row && p.items.find((i) => i.id === row.dataset.item);
+  if (t.matches("[data-adopted]")) { p.adopted = t.checked; p.adoptedAt = p.adopted ? Date.now() : null; if (p.adopted) toast(`${p.name} marked as adopted. Make the "Adopted" post under Updates.`, 5000); }
+  else if (t.matches("[data-since]")) { if (/^\d{4}-\d{2}-\d{2}$/.test(t.value) && t.value <= todayISO()) p.since = t.value; else toast("Pick a date that is not in the future."); }
+  else if (t.matches("[data-ref]")) { const r = cleanRef(t.value), others = S.pets.filter((x) => x !== p).map((x) => x.ref);
+    p.ref = r && !others.includes(r) ? r : makeRef(r || p.name, others); if (p.ref !== r) toast(`Reference set to ${p.ref} (letters and numbers only, one per pet).`); }
+  else if (t.matches("[data-story]")) p.story = t.value.trim().slice(0, 140);
+  else if (it && t.matches("[data-iwhat]")) it.what = t.value.trim().slice(0, 60);
+  else if (it && t.matches("[data-irm]")) { const v = Math.round(Number(t.value)); it.rm = v > 0 ? Math.min(100000, v) : null; }
+  else if (it && t.matches("[data-idone]")) { it.done = t.checked; it.doneAt = it.done ? Date.now() : null; it.posted = false; }
   else return;
   persist(); renderCampaigns();
 });
+$("#receipt-input").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  const p = receiptFor && S.pets.find((x) => x.id === receiptFor.petId), it = p?.items.find((i) => i.id === receiptFor.itemId);
+  receiptFor = null; if (!f || !it) return;
+  try {
+    const bmp = await createImageBitmap(f), id = "receipt:" + it.id;
+    await store.putImage(id, bitmapToDataURL(bmp, 1200)); bmp.close?.();
+    it.receiptId = id; if (!it.done) { it.done = true; it.doneAt = Date.now(); it.posted = false; }
+    persist(); renderCampaigns(); toast("Receipt saved. Cover any phone or IC number on it before you post it.", 5000);
+  } catch (err) { console.warn(err); toast("Could not read that picture. Try a JPEG or PNG photo of the receipt.", 6000); }
+});
 const refresh = () => { renderBanner(); if ($("#tab-campaigns").classList.contains("on")) renderCampaigns(); if ($("#tab-dash").classList.contains("on")) renderDash(); };
+
+// ---- sample pet: shows the whole flow without a real pet. No photo, example prices, always marked as a sample ----
+async function addSample() {
+  const have = S.pets.find((p) => p.sample);
+  if (have) { openId = have.id; showTab("campaigns"); return; }
+  const info = { Type: 2, Age: 48, Gender: 2, breed: "Domestic Short Hair", Quantity: 1, Vaccinated: 1, Dewormed: 1, Sterilized: 2 };
+  let needsHelp = false, pct = null, waited = null;
+  try {
+    const [sc, cal] = await Promise.all([scorerP, calP]);
+    const res = sc.scorePet({ Type: 2, Name: "Kopi", Age: 48, Gender: 2, Breed1: 266, Breed2: 0, Color1: 6, Color2: 7, Color3: 0, MaturitySize: 2,
+      FurLength: 1, Vaccinated: 1, Dewormed: 1, Sterilized: 2, Health: 1, Quantity: 1, Fee: 0, State: 41326, VideoAmt: 0, PhotoAmt: 0,
+      Description: "Kopi is a calm adult cat. She likes quiet rooms, a sunny window and a lap in the evening." }, []);
+    needsHelp = res.needsHelp; pct = pctOf(res.raw, cal); waited = tenthOf(res.raw, cal).waited_100_days_pct;
+  } catch (err) { console.warn(err); }
+  const p = normPet({ id: store.uid(), sample: true, name: "Kopi", type: 2, info, facts: facts(info), needsHelp, riskPct: pct, waited100: waited,
+    createdAt: Date.now(), adopted: false, coverId: null, since: isoDay(Date.now() - 47 * 864e5), story: "Calm, likes quiet rooms and a sunny window.",
+    items: [{ id: store.uid(), what: "Spay", rm: 180 }, { id: store.uid(), what: "Vaccine booster", rm: 70 }, { id: store.uid(), what: "Food and litter, 1 month", rm: 120 }] },
+  costPD(), S.pets.map((x) => x.ref));
+  S.pets.push(p); persist(); openId = p.id; showTab("campaigns");
+  toast("Sample pet added. The prices are examples: your own list uses your prices.", 5000);
+}
+$("#sample-btn").addEventListener("click", addSample);
+$("#sample-link").addEventListener("click", (e) => { e.preventDefault(); addSample(); });
 
 // ---- demo gift dialog (simulated payment) ----
 function openGift(petId, amount) {
@@ -774,7 +970,7 @@ async function renderDash() {
   const sh = S.shelter;
   $("#s-mode").value = S.mode; $("#s-name").value = sh.name || ""; $("#s-cost").value = sh.costPerDay ?? "";
   $("#s-handle").value = sh.handle || ""; $("#s-link").value = sh.payLink || ""; $("#s-paytext").value = sh.payText || "";
-  $("#s-lang").value = sh.lang || "en"; $("#ty-lang").value = sh.lang || "en";
+  $("#s-lang").value = sh.lang || "en"; $("#ty-lang").value = sh.lang || "en"; $("#s-tax").value = sh.taxStatus === "s44" ? "s44" : "none";
   $$(".real-only").forEach((el) => el.classList.toggle("hidden", !real()));
   await imagesP;
   const qr = store.images.get("qr");
@@ -824,6 +1020,7 @@ $("#s-link").addEventListener("change", (e) => {
 });
 $("#s-paytext").addEventListener("change", (e) => { S.shelter.payText = e.target.value.trim().slice(0, 120); persist(); });
 $("#s-lang").addEventListener("change", (e) => { S.shelter.lang = e.target.value === "ms" ? "ms" : "en"; persist(); });
+$("#s-tax").addEventListener("change", (e) => { S.shelter.taxStatus = e.target.value === "s44" ? "s44" : "none"; persist(); });
 $("#s-qr").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {
@@ -900,16 +1097,18 @@ $("#exp-gifts").addEventListener("click", () => store.download("gifts.csv", stor
   id: g.id, pet: petLabel(g), amount_rm: g.amount, date: new Date(g.at).toISOString().slice(0, 10), how: g.channel || "",
   name_shown_with_permission: g.name || "", status: g.status, simulated: g.simulated ? "yes" : "no", private_note: g.note || "" })),
   ["id", "pet", "amount_rm", "date", "how", "name_shown_with_permission", "status", "simulated", "private_note"])));
-$("#exp-pets").addEventListener("click", () => store.download("pets.csv", store.toCSV(S.pets.map((p) => ({
-  id: p.id, name: p.name, facts: p.info ? facts(p.info) : p.facts, needs_boost: p.needsHelp ? "yes" : "no", risk_percentile: p.riskPct,
+$("#exp-pets").addEventListener("click", () => store.download("pets.csv", store.toCSV(board(S.pets).map((p) => { const P = progress(p, raisedFor(p.id)); return {
+  id: p.id, name: p.name, reference: p.ref, facts: factsOf(p), in_care_since: p.since, days_in_care: daysIn(p.since) ?? "",
+  likely_long_wait: p.needsHelp ? "yes" : "no", risk_percentile: p.riskPct,
+  list: P.rows.map((r) => `${r.what}: RM ${r.rm}${r.done ? " (done)" : ""}`).join("; "), list_total_rm: P.goal, raised_rm: P.raised,
   created: new Date(p.createdAt).toISOString().slice(0, 10), adopted: p.adopted ? "yes" : "no",
-  adopted_on: p.adoptedAt ? new Date(p.adoptedAt).toISOString().slice(0, 10) : "",
-  raised_rm: petGifts(p.id).reduce((a, g) => a + g.amount, 0) })),
-  ["id", "name", "facts", "needs_boost", "risk_percentile", "created", "adopted", "adopted_on", "raised_rm"])));
+  adopted_on: p.adoptedAt ? new Date(p.adoptedAt).toISOString().slice(0, 10) : "", sample: p.sample ? "yes" : "" }; }),
+  ["id", "name", "reference", "facts", "in_care_since", "days_in_care", "likely_long_wait", "risk_percentile", "list", "list_total_rm", "raised_rm",
+    "created", "adopted", "adopted_on", "sample"])));
 $("#backup").addEventListener("click", async () => {
   await imagesP;
   S.lastBackup = Date.now(); persist();
-  store.download(`marginal-paw-backup-${todayISO()}.json`, store.backup(S), "application/json");
+  store.download(`stillhere-backup-${todayISO()}.json`, store.backup(S), "application/json");
   renderDash();
 });
 $("#restore-file").addEventListener("change", async (e) => {
@@ -919,7 +1118,7 @@ $("#restore-file").addEventListener("change", async (e) => {
     if (!confirm(`Replace everything in this browser with this backup?\n\n${b.state.pets.length} pets, ${b.state.gifts.length} gifts, saved ${b.state.lastBackup ? new Date(b.state.lastBackup).toLocaleString() : "(date unknown)"}.`)) return;
     await store.clearImages().catch(() => {});
     for (const [k, v] of b.images) await store.putImage(k, v).catch(() => store.images.set(k, v));
-    S = b.state; openId = null; persist(); refresh(); toast("Backup restored.");
+    S = b.state; normAll(); openId = null; persist(); refresh(); toast("Backup restored.");
   } catch (err) { toast("Could not restore: " + err.message, 6000); }
 });
 $("#reset").addEventListener("click", async () => {
@@ -935,6 +1134,8 @@ pilotP.then((cfg) => {
   $("#feedback-link").href = u;
 });
 
+$("#f-since").value = todayISO(); $("#f-since").max = todayISO();
 imagesP.then(() => { if ($("#tab-campaigns").classList.contains("on")) renderCampaigns(); });
 renderBanner();
+showTab(S.pets.length ? "campaigns" : "start");
 window.__mp = { get state() { return S; }, scorerP, calP, photos, images: store.images };  // for testing in the console

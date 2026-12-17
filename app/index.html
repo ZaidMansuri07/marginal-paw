@@ -3,31 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Free tool for shelters: pick the best cover photo, spot pets likely to wait longest, and run sponsor campaigns.">
-<title>Marginal Paw - help the pets who wait longest</title>
+<meta name="description" content="StillHere: a free tool for rescuers in Malaysia. Spot the pets likely to wait longest on the day you list them, and raise money for their care into your own DuitNow QR.">
+<title>StillHere - for the pets who are still waiting</title>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand">🐾 Marginal Paw</div>
+  <a class="brand" href="#" data-go="start">StillHere</a>
   <nav aria-label="Sections">
-    <button data-tab="add" class="on">Add a pet</button>
-    <button data-tab="campaigns">Campaigns</button>
-    <button data-tab="dash">Shelter dashboard</button>
+    <button data-tab="start" class="on" type="button">Start</button>
+    <button data-tab="add" type="button">Add a pet</button>
+    <button data-tab="campaigns" type="button">Pets waiting</button>
+    <button data-tab="dash" type="button">Shelter</button>
   </nav>
 </header>
 <div class="demo-banner" id="banner">Demo: payments are <b>simulated</b>, no money moves. Everything you enter stays in this browser.</div>
 <main>
+  <!-- ============ START ============ -->
+  <section id="tab-start" class="tab on">
+    <div class="intro">
+      <h1>Some pets are still here after 100 days. Find them on the day you list them.</h1>
+      <p class="lead">StillHere reads a listing and its photos and tells you which pets are likely to wait that long.
+        Tested on rescuers it never saw, 60 in 100 of the pets it flagged were still waiting after 100 days.</p>
+      <p>For the pets you choose, it makes a sponsor post: a photo card with the days in your care, a list of what the money
+        buys at your own prices, and your own DuitNow QR. Each pet stays on your board, longest wait first, until it goes home.</p>
+      <p class="row"><button class="primary" data-go="add" type="button">Add a pet</button>
+        <button class="btn" id="sample-btn" type="button">Try it with a sample pet</button></p>
+      <p class="small muted">Free. No account. Your photos and records stay on this phone or computer.</p>
+    </div>
+
+    <h2>How it works</h2>
+    <ol class="how">
+      <li>Add photos and the listing details. The photo check runs on your device, so nothing is uploaded.</li>
+      <li>See which photo makes the best cover, what to add to the listing, and whether the pet is likely to wait 100 days or more.</li>
+      <li>List what the money buys, at your own prices: vaccines RM 80, spay RM 150, a month of food RM 120.</li>
+      <li>Post the card. Record each gift when it reaches your bank. The app tells you when there is news worth posting and writes the update.</li>
+    </ol>
+
+    <h2>Where does the money go?</h2>
+    <div class="qa">
+      <h3>Who holds the money?</h3>
+      <p>You do. Donors pay your own DuitNow QR or bank account. StillHere never receives or moves money, and takes nothing.</p>
+      <h3>Where is my data?</h3>
+      <p>In this browser, on this device. There is no account and no server, so we cannot see your pets, gifts or donors.
+        Download a backup every week (Shelter tab).</p>
+      <h3>How do donors know the QR is really yours?</h3>
+      <p>Scammers copy shelter posts and put in their own QR. So every card and caption asks donors to check, before they pay,
+        that the name on their payment screen is your name.</p>
+      <h3>Are the amounts on the card real?</h3>
+      <p>They are the gifts you record here, with the date of the last one. The app cannot see your bank account, and the
+        card says "as of" that date.</p>
+      <h3>How good is the wait check?</h3>
+      <p>We tested it on rescuers it never saw. Of the pets it flagged, 60 in 100 really waited more than 100 days. Of pets
+        picked at random, 28 in 100 did. It learned from past listings, not from the pet, and it often misses kittens who end up waiting.</p>
+    </div>
+
+    <h2>Why the post looks like this</h2>
+    <p>Each part of the sponsor post follows a study of how people give. Most of these studies ran in the US and Europe, not Malaysia.</p>
+    <ul class="evidence">
+      <li>It lists what each gift buys. In a lab study, people gave almost twice as much when told exactly what their money
+        would pay for (Cryder, Loewenstein and Scheines, 2013).</li>
+      <li>It shows how close the pet is to the goal, and suggests posting at 50% and 85%. On Kiva, loans got money about twice
+        as fast in their last third as in their first, and a mail appeal saying 85% of the goal was raised more than doubled
+        replies (Cryder, Loewenstein and Seltman, 2013).</li>
+      <li>It asks a few close supporters first, before the public post. Telling donors that 67% of a goal was already raised
+        brought about six times more giving than saying 10% (List and Lucking-Reiley, 2002).</li>
+      <li>It says that no platform takes a cut. In a test with 40,000 letters, 8.6 in 100 people gave when told an outside donor
+        had paid the running costs, against 3.4 in 100 for the plain letter (Gneezy, Keenan and Gneezy, 2014).</li>
+      <li>It has no countdown timers, no made-up donor counts and no "matched" gifts without a real sponsor. Short deadlines
+        did not bring more givers in these studies, and 2:1 or 3:1 matches raised no more than 1:1.</li>
+    </ul>
+
+    <p class="small muted about">Made by a student for the Kaggle hackathon
+      <a href="https://www.kaggle.com/competitions/petfinder-ai-fur-good" target="_blank" rel="noopener noreferrer">PetFinder.my - AI Fur Good</a>.
+      Not part of PetFinder.my. Earlier name: Marginal Paw. Open source (Apache-2.0):
+      <a href="https://github.com/ZaidMansuri07/marginal-paw" target="_blank" rel="noopener noreferrer">code on GitHub</a>.</p>
+  </section>
+
   <!-- ============ ADD A PET ============ -->
-  <section id="tab-add" class="tab on">
+  <section id="tab-add" class="tab">
     <h1>Add a pet</h1>
-    <p class="lead">Add photos and the listing details. We pick the best cover photo and tell you if this pet is likely to
-      wait long for a home, so you can start a sponsor campaign early.</p>
-    <ol class="steps small"><li>Add photos and details</li><li>Start a sponsor campaign</li><li>Post the card and caption</li>
-      <li>Record gifts that arrive</li><li>Post a thank-you</li></ol>
+    <p class="lead">Add photos and the listing details. The check picks the best cover photo and tells you if this pet is
+      likely to wait a long time, so you can start raising money for their care early.</p>
 
     <details class="card" id="bulk-card">
-      <summary><b>Many pets? Add them all at once</b> <span class="small muted">(a spreadsheet + photos, for shelters)</span></summary>
+      <summary><b>Many pets? Add them all at once</b> <span class="small muted">(a spreadsheet and photos)</span></summary>
       <ol class="small">
         <li>Fill in our template, one row per pet (or use your own sheet with similar column names). Save it as CSV
           (Excel: File, Save As, CSV. Google Sheets: File, Download, CSV).</li>
@@ -36,7 +96,7 @@
       </ol>
       <p class="row"><button class="btn small" id="bulk-template" type="button">Download the template (CSV)</button></p>
       <label class="drop" id="bulk-drop"><input type="file" id="bulk-input" accept=".csv,text/csv,image/*" multiple>
-        <span>📄 📷 <b>Choose the CSV and the photos</b> or drop them here</span></label>
+        <span><b>Choose the CSV and the photos</b> or drop them here</span></label>
       <p class="small"><label class="btn small" for="bulk-folder" style="cursor:pointer">Or choose a whole folder</label>
         <input type="file" id="bulk-folder" webkitdirectory multiple class="hidden"></p>
       <div id="bulk-out" aria-live="polite"></div>
@@ -45,7 +105,7 @@
     <div class="card">
       <h2>1. Photos</h2>
       <label class="drop" id="drop"><input type="file" id="photo-input" accept="image/*" multiple>
-        <span>📷 <b>Choose photos</b> or drop them here (up to 12)</span></label>
+        <span><b>Choose photos</b> or drop them here (up to 12)</span></label>
       <div id="model-status" class="small muted" aria-live="polite"></div>
       <div id="photo-grid" class="photo-grid"></div>
     </div>
@@ -55,6 +115,7 @@
       <div class="form-grid">
         <label class="f">Dog or cat<select name="Type" id="f-type"><option value="1">Dog</option><option value="2">Cat</option></select></label>
         <label class="f">Name<input name="Name" maxlength="40" placeholder="e.g. Milo"></label>
+        <label class="f">In your care since<input name="Since" id="f-since" type="date"></label>
         <label class="f">Age<span class="row"><input name="AgeNum" type="number" min="0" max="300" value="6" style="width:5em">
           <select name="AgeUnit"><option value="1">months</option><option value="12">years</option></select></span></label>
         <label class="f">Gender<select name="Gender"><option value="1">Male</option><option value="2">Female</option><option value="3">Group (mixed)</option></select></label>
@@ -83,15 +144,19 @@
     <div id="result" class="card hidden" aria-live="polite"></div>
   </section>
 
-  <!-- ============ CAMPAIGNS ============ -->
+  <!-- ============ PETS WAITING ============ -->
   <section id="tab-campaigns" class="tab">
-    <h1>Sponsor campaigns</h1>
-    <p class="lead" id="camp-lead">What donors would see (demo). Each gift pays for food and care while a pet waits for a home.</p>
+    <h1>Pets waiting</h1>
+    <p class="lead" id="camp-lead"></p>
     <div id="campaign-view"></div>
+    <h2 class="board-title" id="board-title">Longest wait first</h2>
+    <div id="campaign-list" class="board"></div>
+    <p id="no-campaigns" class="muted">No pets here yet. <a href="#" data-go="add">Add a pet</a>, or
+      <a href="#" id="sample-link">try it with a sample pet</a>.</p>
     <details class="card hidden" id="multi-card">
       <summary><b>Share several pets at once</b> <span class="small muted">(one picture, one caption, or all cards in one file)</span></summary>
       <p class="small muted">Tick the pets. One picture shows up to 6; the ZIP and Share buttons take any number.</p>
-      <p class="row small"><button class="btn small" id="multi-boost" type="button">Tick pets that need a boost</button>
+      <p class="row small"><button class="btn small" id="multi-boost" type="button">Tick pets likely to wait long</button>
         <button class="btn small" id="multi-all" type="button">Tick all</button><button class="btn small" id="multi-none" type="button">Clear</button>
         <select id="multi-lang" aria-label="Language of the pictures"><option value="en">English</option><option value="ms">Bahasa Malaysia</option></select></p>
       <div id="multi-pick" class="multi-pick"></div>
@@ -102,27 +167,28 @@
         <button class="btn small hidden" id="multi-share" type="button">Share the cards…</button></p>
       <div id="multi-out" aria-live="polite"></div>
     </details>
-    <div id="campaign-list" class="camp-list"></div>
-    <p id="no-campaigns" class="muted">No campaigns yet. Add a pet and press "Start a sponsor campaign".</p>
   </section>
 
-  <!-- ============ DASHBOARD ============ -->
+  <!-- ============ SHELTER ============ -->
   <section id="tab-dash" class="tab">
-    <h1>Shelter dashboard</h1>
+    <h1>Shelter</h1>
     <div class="card">
       <h2>Your shelter</h2>
       <div class="form-grid">
-        <label class="f wide">How you use Marginal Paw<select id="s-mode">
+        <label class="f wide">How you use StillHere<select id="s-mode">
           <option value="demo">Trying it out (simulated gifts)</option>
           <option value="real">Real pilot (I record real gifts)</option></select></label>
         <label class="f">Shelter or rescuer name (as your bank shows it to payers)<input id="s-name" maxlength="60" placeholder="e.g. Happy Tails Rescue"></label>
         <label class="f">Your cost to feed &amp; care for one pet, per day (RM)<input id="s-cost" type="number" min="0.5" max="200" step="0.5" placeholder="e.g. 4"></label>
         <label class="f">Instagram or Facebook handle<input id="s-handle" maxlength="40" placeholder="e.g. @happytailsrescue"></label>
         <label class="f">Language for pictures<select id="s-lang"><option value="en">English</option><option value="ms">Bahasa Malaysia</option></select></label>
+        <label class="f">Tax receipts<select id="s-tax"><option value="none">We cannot give tax receipts</option>
+          <option value="s44">We are approved under section 44(6) and give tax receipts</option></select></label>
       </div>
-      <p class="small muted">The cost per day turns gifts into "days of food &amp; care". Use your own number.</p>
+      <p class="small muted">The cost per day turns gifts into "days of food &amp; care" in thank-you posts, and fills the first
+        item of a new pet's list. Use your own number.</p>
       <h3>How donors pay you</h3>
-      <p class="small muted">Donors pay <b>you</b> directly. Marginal Paw never touches money and never sees your bank login.
+      <p class="small muted">Donors pay <b>you</b> directly. StillHere never touches money and never sees your bank login.
         For small gifts, your own DuitNow QR usually costs you the least (see "What it costs" at the bottom of this page).</p>
       <div class="form-grid">
         <label class="f">Your DuitNow QR (a picture of it)<input id="s-qr" type="file" accept="image/*"></label>
@@ -133,7 +199,7 @@
     </div>
 
     <div class="card">
-      <h2>Impact so far</h2>
+      <h2>Gifts so far</h2>
       <p class="row hidden" id="rec-row"><button class="primary" id="rec-open" type="button">Record a gift you received</button></p>
       <div class="big-numbers" id="impact"></div>
       <p class="small muted" id="impact-note"></p>
@@ -143,15 +209,15 @@
 
     <div class="card">
       <h2>Thank-you post</h2>
-      <p class="small muted">Names appear only if the donor ticked the box. Groups by how often people gave, never by amount.</p>
+      <p class="small muted">Names appear only if the donor said yes. Groups by how often people gave, never by amount.</p>
       <div class="row"><select id="ty-period" aria-label="Period"><option value="7">Last 7 days</option><option value="31">Last 31 days</option><option value="0">All time</option></select>
         <select id="ty-lang" aria-label="Language"><option value="en">English</option><option value="ms">Bahasa Malaysia</option></select>
         <button class="btn" id="ty-make" type="button">Make the post</button></div>
       <div id="ty-out"></div>
     </div>
 
-    <div class="card">
-      <h2>Next 10 months: at least how much?</h2>
+    <details class="card">
+      <summary><b>Next 10 months: at least how much?</b> <span class="small muted">(an estimate you can change)</span></summary>
       <p class="small muted">An estimate from ranges you can change, never a promise. After 2+ months of your own gifts it can use your own history.</p>
       <div class="form-grid" id="fc-form">
         <label class="f">New pets listed per month<input id="fc-listings" type="number" min="0" max="2000" value="10"></label>
@@ -161,10 +227,10 @@
         <label class="f">Of them, % who give<span class="range"><input id="fc-slo" type="number" min="0" max="100" step="0.5" value="1"> to <input id="fc-shi" type="number" min="0" max="100" step="0.5" value="3"></span></label>
         <label class="f">Average gift (RM)<span class="range"><input id="fc-glo" type="number" min="1" value="10"> to <input id="fc-ghi" type="number" min="1" value="30"></span></label>
       </div>
-      <p class="row"><button class="btn" id="fc-run">Run 4,000 simulated futures</button>
+      <p class="row"><button class="btn" id="fc-run" type="button">Run 4,000 simulated futures</button>
         <label class="small"><input type="checkbox" id="fc-own"> use my own monthly history</label></p>
       <div id="fc-out"></div>
-    </div>
+    </details>
 
     <div class="card">
       <h2>Your data</h2>
@@ -181,7 +247,7 @@
 
     <div class="card hidden" id="feedback">
       <h2>Help us improve</h2>
-      <p>Trying Marginal Paw with your shelter? Tell us what worked and what did not (about 3 minutes).</p>
+      <p>Trying StillHere with your shelter? Tell us what worked and what did not (about 3 minutes).</p>
       <p><a class="btn" id="feedback-link" href="#" target="_blank" rel="noopener noreferrer">Open the feedback form</a></p>
     </div>
   </section>
@@ -194,7 +260,7 @@
       then cached. Your photos never leave your device.</p>
     <p><b>Best cover photo:</b> ranks your photos by predicted appeal. On photos it never saw, it picks the more popular of two
       photos about 67% of the time (a coin flip is 50%), so treat it as a helpful second opinion.</p>
-    <p><b>"Needs a boost":</b> a model trained on 14,993 past Malaysian listings (2018) flags the 20% most likely to wait 100+ days.
+    <p><b>"Likely long wait":</b> a model trained on 14,993 past Malaysian listings (2018) flags the 20% most likely to wait 100+ days.
       Tested on rescuers it never saw: 60% of flagged pets really waited that long, against 28% at random. It is a ranking of
       patterns in past listings, not a judgement of the pet and not a promise. It often misses kittens who end up waiting.</p>
     <p><b>Pet check:</b> warns when it cannot see a cat or dog, or when the picture looks like a drawing, toy, statue or
@@ -204,11 +270,12 @@
     <p><b>Dark or blurry photo:</b> a hint, never a block. "Dark" means even the brightest parts of the photo are dim.
       "Blurry" was learned from 9,912 photos that people marked as blurry: on photos it never saw, 6 of 10 photos it warns about
       were marked blurry, and it catches about a third of blurry photos, so it stays quiet when unsure.</p>
+    <p><b>The list and the money:</b> the rescuer writes what the money buys and the prices. Gifts the rescuer records fill the
+      list from the top. Money left after the list, or after the pet is adopted, goes to the pet who has waited longest; the
+      captions say so. In demo mode the give buttons are simulated. StillHere never holds or moves money.</p>
     <p><b>Many pets at once:</b> a shelter can load a spreadsheet (CSV) and a folder of photos. Every pet is checked on this
       device, the best photo of each becomes its cover, and campaigns start for the pets you tick. Several pets can then be
       shared as one picture, one caption, or all cards in one ZIP file.</p>
-    <p><b>Money:</b> in demo mode the give buttons are simulated. In real pilot mode donors pay the shelter directly (its own QR,
-      bank or link) and the shelter records each gift here. Marginal Paw never holds or moves money.</p>
     <p><b>Your data:</b> stays in this browser (no account, no server). Donor names appear only if the donor agreed.</p>
     <p>Open source: Apache-2.0. Uses ONNX Runtime Web (MIT). Not affiliated with PetFinder.my.</p>
   </details>
@@ -232,7 +299,7 @@
     <p>On mobile data the one-time 13 MB (first visit plus photo model) costs about 0.2 to 0.8 sen (2026 prepaid plans, about RM 0.18 to 0.63 per GB; an estimate).
       Donors do not need to open this app: they only see your picture card.</p>
     <p><b>Money raised</b> per 1,000 people who see a card = 1,000 &times; share who give &times; average gift, minus your bank's fee.
-      We have no measured numbers yet, so we do not guess one. Try your own ranges in "Next 10 months" on the Shelter dashboard.
+      We have no measured numbers yet, so we do not guess one. Try your own ranges in "Next 10 months" on the Shelter tab.
       Bank and gateway fees by payment method: <a href="https://github.com/ZaidMansuri07/marginal-paw/blob/main/docs/COSTS.md" target="_blank" rel="noopener noreferrer">COSTS.md</a>.</p>
   </details>
 </footer>
@@ -264,6 +331,7 @@
     <p class="row"><button class="primary" value="ok">Save gift</button><button class="btn" value="cancel" formnovalidate>Cancel</button></p>
   </form>
 </dialog>
+<input type="file" id="receipt-input" accept="image/*" class="hidden">
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

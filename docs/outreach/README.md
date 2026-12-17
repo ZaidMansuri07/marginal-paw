@@ -1,4 +1,6 @@
-# Pilot kit: testing Marginal Paw with real Malaysian shelters
+# Pilot kit: testing StillHere with real Malaysian shelters
+
+StillHere was called Marginal Paw until December 2026. The repository and the app link keep the old name.
 
 Goal: 3-6 shelters or rescuers use the app for 2 weeks with a few of their own pets, then tell us what worked.
 We report what happened as it happened (how many used it, what they posted, what they said). We do **not** claim
@@ -13,7 +15,8 @@ the app caused adoptions or gifts: 2 weeks and a handful of shelters cannot show
 | 3 | Create the Google Form, put its link in `app/pilot.json`, rebuild and redeploy | The app then shows a "Help us improve" card | FEEDBACK_FORM.md |
 | 4 | (Optional) Post on the competition forum | Shows judges the pilot is open and within the rules; others may help | FORUM_POST.md |
 | 5 | (Optional) Create a project Instagram account | Gives shelters something to check before trusting a stranger's link | SOCIAL_POSTS.md |
-| 6 | Send messages to 10-15 shelters or rescuers | Expect 2-5 to say yes | MESSAGES.md, shelter list (private notes) |
+| 6 | Send the 3 short questions to 10-15 shelters or rescuers, then the longer form to those who answer | Learn what they need before building more; their answers change the app | INTERVIEW.md, shelter list (private notes) |
+| 6b | Invite the shelters who answered to the pilot | Expect 2-5 to say yes | MESSAGES.md |
 | 7 | Send the pilot guide and consent form to those who say yes | Clear expectations, written permission | PILOT_GUIDE.md, CONSENT.md |
 | 8 | Day 7: a short check-in message. Day 14: ask for the feedback form | | MESSAGES.md |
 | 9 | Write up results: numbers they shared, quotes they allowed, screenshots they allowed | For the Kaggle writeup and video | |
